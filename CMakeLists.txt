@@ -1,0 +1,74 @@
+cmake_minimum_required(VERSION 3.21)
+
+project(MikanCommon LANGUAGES CXX)
+
+# MikanCommon is consumed as source sets through cmake/MikanCommonSources.cmake.
+# A project that fetches this repo gets nothing from this file. Built on its
+# own, it compiles and links every set the two ways its consumers do, so a
+# change that breaks either shape fails here first.
+if(NOT PROJECT_IS_TOP_LEVEL)
+	return()
+endif()
+
+if(NOT MSVC)
+	message(FATAL_ERROR "The standalone build is Windows/MSVC only")
+endif()
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+add_compile_options(/MP /W3)
+
+include(cmake/MikanCommonSources.cmake)
+
+set(MIKAN_COMMON_STANDALONE_DIR "${CMAKE_CURRENT_LIST_DIR}/standalone")
+file(GLOB MIKAN_COMMON_STANDALONE_SRC
+	"${MIKAN_COMMON_STANDALONE_DIR}/*.h"
+	"${MIKAN_COMMON_STANDALONE_DIR}/*.cpp")
+
+# Every set compiled straight into one executable, so each symbol a set
+# references has to resolve at link time
+function(mikan_common_add_standalone target)
+	add_executable(${target}
+		${MIKAN_COMMON_STANDALONE_SRC}
+		${MIKAN_COMMON_UTILITY_SOURCES}
+		${MIKAN_COMMON_COREAPP_SOURCES}
+		${MIKAN_COMMON_VIDEO_SOURCES}
+		${MIKAN_COMMON_WMFVIDEO_SOURCES})
+	target_include_directories(${target} PRIVATE
+		${MIKAN_COMMON_STANDALONE_DIR}
+		${MIKAN_COMMON_UTILITY_INCLUDE_DIR}
+		${MIKAN_COMMON_COREAPP_INCLUDE_DIR}
+		${MIKAN_COMMON_VIDEO_INCLUDE_DIR}
+		${MIKAN_COMMON_WMFVIDEO_INCLUDE_DIR})
+	target_compile_definitions(${target} PRIVATE
+		NOMINMAX
+		_CRT_SECURE_NO_WARNINGS
+		_SILENCE_CXX17_CODECVT_HEADER_DEPRECATION_WARNING
+		MIKAN_PROJECTS_FOLDER_NAME="MikanCommon"
+		MIKAN_FONT_FOLDER_NAME="font")
+	target_link_libraries(${target} PRIVATE ${MIKAN_COMMON_WMFVIDEO_LIBS} delayimp)
+	# Media Foundation loads on first use, so the checks that need no camera
+	# run on a machine that does not have it installed
+	target_link_options(${target} PRIVATE
+		/DELAYLOAD:mfplat.dll /DELAYLOAD:mf.dll /DELAYLOAD:mfreadwrite.dll)
+endfunction()
+
+# The shape MikanXR compiles: unity build, full windows.h
+mikan_common_add_standalone(MikanCommonStandaloneUnity)
+set_target_properties(MikanCommonStandaloneUnity PROPERTIES UNITY_BUILD ON)
+
+# The shape MikanTrack compiles: one translation unit per file, lean windows.h
+mikan_common_add_standalone(MikanCommonStandaloneLean)
+target_compile_definitions(MikanCommonStandaloneLean PRIVATE WIN32_LEAN_AND_MEAN)
+
+enable_testing()
+add_test(NAME StandaloneUnity COMMAND MikanCommonStandaloneUnity)
+add_test(NAME StandaloneLean COMMAND MikanCommonStandaloneLean)
+
+# The same script the CI format job runs
+add_custom_target(FormatCheck
+	COMMAND ${CMAKE_COMMAND} -P "${CMAKE_CURRENT_LIST_DIR}/cmake/RunClangFormat.cmake" -- --check
+	VERBATIM)
+add_custom_target(Format
+	COMMAND ${CMAKE_COMMAND} -P "${CMAKE_CURRENT_LIST_DIR}/cmake/RunClangFormat.cmake" -- --fix
+	VERBATIM)

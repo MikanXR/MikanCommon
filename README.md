@@ -1,0 +1,105 @@
+# MikanCommon
+
+Source files shared by [MikanXR](https://github.com/MikanXR/MikanXR) and [MikanTrack](https://github.com/MikanXR/MikanTrack). Each application fetches this repo at a pinned commit and compiles the files into its own targets, so a fix lands once.
+
+MikanCommon builds no library. MikanXR compiles these files into `MikanUtility.dll`, `MikanCoreApp.dll` and its WMF video plugin. MikanTrack compiles them into its one executable. The files are the same, and the export headers and definitions around them belong to each application.
+
+## Source sets
+
+| Set | Folder | Contents |
+|---|---|---|
+| `UTILITY` | `src/Utility` | `PathUtils`, `StringUtils`, `UsbDeviceIds`, `MemoryUtils.h` |
+| `COREAPP` | `src/CoreApp` | `Logger`, `ThreadUtils`, `WorkerThread` |
+| `VIDEO` | `src/Video` | The video device interfaces: `IVideoDevice.h`, `IUsbVideoDevice.h`, `IUsbVideoDeviceManager.h` |
+| `WMFVIDEO` | `src/WMFVideo` | The Windows Media Foundation capture backend: device enumeration, hotplug, the source reader callback, the vendor decoder workarounds |
+
+`cmake/MikanCommonSources.cmake` sets three variables per set: `MIKAN_COMMON_<SET>_INCLUDE_DIR`, `MIKAN_COMMON_<SET>_HEADERS` and `MIKAN_COMMON_<SET>_SOURCES`. It also sets `MIKAN_COMMON_WMFVIDEO_LIBS`, the system libraries the WMF backend links.
+
+## Consuming it
+
+```cmake
+include(FetchContent)
+FetchContent_Declare(
+	MikanCommon
+	GIT_REPOSITORY "https://github.com/MikanXR/MikanCommon"
+	GIT_TAG        "<full commit sha>"
+)
+FetchContent_MakeAvailable(MikanCommon)
+include(${mikancommon_SOURCE_DIR}/cmake/MikanCommonSources.cmake)
+
+add_executable(MyApp ... ${MIKAN_COMMON_UTILITY_SOURCES} ${MIKAN_COMMON_COREAPP_SOURCES})
+target_include_directories(MyApp PRIVATE ${MIKAN_COMMON_UTILITY_INCLUDE_DIR} ${MIKAN_COMMON_COREAPP_INCLUDE_DIR})
+```
+
+The pin is a full commit SHA, never a branch, so a build is reproducible and an update is a reviewed one-line change.
+
+### What the consuming target supplies
+
+- `MikanUtilityExport.h`, defining `MIKAN_UTILITY_FUNC(rval)` and `MIKAN_UTILITY_CLASS`, for the `UTILITY` set.
+
+- `MikanCoreAppExport.h`, defining `MIKAN_COREAPP_FUNC(rval)` and `MIKAN_COREAPP_CLASS`, for the `COREAPP` set.
+
+- `MikanProfiler.h`, defining `MIKAN_PROFILE_SCOPE(name)`, for the `WMFVIDEO` set. An application with no profiler defines it empty.
+
+- The compile definitions `MIKAN_PROJECTS_FOLDER_NAME` and `MIKAN_FONT_FOLDER_NAME`, as quoted strings, on the target that compiles `PathUtils.cpp`. They name the folder under Documents that holds the application's projects and the folder under `resources` that holds its fonts. The file fails to compile without them.
+
+A target that builds a DLL makes the export macros `__declspec(dllexport)`. A target that compiles the files into an executable makes them empty. The headers under `standalone/` are the empty form.
+
+The `WMFVIDEO` set expects `MFStartup` to have been called by the application before the device manager starts.
+
+### Working on MikanCommon and an application together
+
+Point the application's build at a local checkout, and both build against the same working copy before anything is committed:
+
+```bash
+cmake -S . -B build -DFETCHCONTENT_SOURCE_DIR_MIKANCOMMON=D:/Github/git-MikanXR/MikanCommon
+```
+
+The override is a cache entry, so the build directory keeps it until it is cleared with `-UFETCHCONTENT_SOURCE_DIR_MIKANCOMMON`. A build made through the override is not a build of the pinned commit.
+
+## Building it on its own
+
+The standalone build compiles and links every set twice, once the way each consumer does:
+
+- `MikanCommonStandaloneUnity`: a unity build with the full `windows.h`, as MikanXR compiles
+- `MikanCommonStandaloneLean`: one translation unit per file with `WIN32_LEAN_AND_MEAN`, as MikanTrack compiles
+
+```bash
+cmake -S . -B build -A x64
+```
+
+```bash
+cmake --build build --config RelWithDebInfo --parallel
+```
+
+```bash
+ctest --test-dir build -C RelWithDebInfo --output-on-failure
+```
+
+Each executable runs a few checks that need no hardware. With `--devices` it also starts Media Foundation and lists the cameras the backend enumerates:
+
+```bash
+build/RelWithDebInfo/MikanCommonStandaloneLean.exe --devices
+```
+
+## Formatting
+
+Sources are formatted with clang-format 19.1.x under the `.clang-format` at the repo root, the same file and version MikanXR uses. CI rejects other major versions' output.
+
+```bash
+cmake -P cmake/RunClangFormat.cmake -- --check
+```
+
+```bash
+cmake -P cmake/RunClangFormat.cmake -- --fix
+```
+
+## Changing a shared file
+
+A change here reaches an application only when that application moves its pin. A change to a function signature or to the consumer contract above breaks the other application at its next pin move, not before, so say so in the commit that makes it.
+
+A function another set calls carries its set's export macro. MikanXR compiles the sets into separate DLLs, and the standalone build links everything into one executable, so it does not catch a missing macro.
+
+## License
+
+MIT. See [LICENSE](./LICENSE) and [NOTICE.md](./NOTICE.md).

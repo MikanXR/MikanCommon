@@ -1,0 +1,43 @@
+name: Build and check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  # Needs only cmake and clang-format, so it runs on Linux. The version is
+  # pinned to the 19.1.5 that MikanXR's CI formats with: clang-format output
+  # changes between major versions, and the consuming repos must agree with
+  # this one.
+  format-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install pinned clang-format
+        run: pipx install clang-format==19.1.5
+
+      - name: Check source formatting
+        run: cmake -P cmake/RunClangFormat.cmake -- --check
+
+  # Compiles and links every source set in the two shapes its consumers use,
+  # then runs the checks that need no camera.
+  standalone:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure
+        run: cmake -S . -B build -A x64
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: Run standalone checks
+        run: ctest --test-dir build -C Release --output-on-failure

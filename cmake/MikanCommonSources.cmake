@@ -1,0 +1,75 @@
+# MikanCommonSources.cmake
+#
+# The shared source sets, as variables for a consuming project. MikanCommon
+# builds no library of its own: each application compiles these files into its
+# own targets, with its own export headers and definitions.
+#
+# Per set <SET> in UTILITY, COREAPP, VIDEO, WMFVIDEO:
+#   MIKAN_COMMON_<SET>_INCLUDE_DIR   the folder its headers are included from
+#   MIKAN_COMMON_<SET>_HEADERS       its headers
+#   MIKAN_COMMON_<SET>_SOURCES       its headers and sources, for add_library/add_executable
+#
+# MIKAN_COMMON_WMFVIDEO_LIBS names the system libraries the WMF backend links.
+#
+# What the consuming target supplies:
+#   UTILITY    MikanUtilityExport.h on the include path, and the definitions
+#              MIKAN_PROJECTS_FOLDER_NAME and MIKAN_FONT_FOLDER_NAME (quoted strings)
+#   COREAPP    MikanCoreAppExport.h on the include path
+#   WMFVIDEO   MikanProfiler.h on the include path, defining MIKAN_PROFILE_SCOPE(name),
+#              plus the UTILITY, COREAPP and VIDEO include folders
+
+get_filename_component(MIKAN_COMMON_ROOT_DIR "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
+
+# -- Utility ------------------------------------------------------------------
+set(MIKAN_COMMON_UTILITY_INCLUDE_DIR "${MIKAN_COMMON_ROOT_DIR}/src/Utility")
+set(MIKAN_COMMON_UTILITY_HEADERS
+	"${MIKAN_COMMON_UTILITY_INCLUDE_DIR}/MemoryUtils.h"
+	"${MIKAN_COMMON_UTILITY_INCLUDE_DIR}/PathUtils.h"
+	"${MIKAN_COMMON_UTILITY_INCLUDE_DIR}/StringUtils.h"
+	"${MIKAN_COMMON_UTILITY_INCLUDE_DIR}/UsbDeviceIds.h")
+set(MIKAN_COMMON_UTILITY_SOURCES
+	${MIKAN_COMMON_UTILITY_HEADERS}
+	"${MIKAN_COMMON_UTILITY_INCLUDE_DIR}/PathUtils.cpp"
+	"${MIKAN_COMMON_UTILITY_INCLUDE_DIR}/StringUtils.cpp"
+	"${MIKAN_COMMON_UTILITY_INCLUDE_DIR}/UsbDeviceIds.cpp")
+
+# -- CoreApp ------------------------------------------------------------------
+set(MIKAN_COMMON_COREAPP_INCLUDE_DIR "${MIKAN_COMMON_ROOT_DIR}/src/CoreApp")
+set(MIKAN_COMMON_COREAPP_HEADERS
+	"${MIKAN_COMMON_COREAPP_INCLUDE_DIR}/Logger.h"
+	"${MIKAN_COMMON_COREAPP_INCLUDE_DIR}/ThreadUtils.h"
+	"${MIKAN_COMMON_COREAPP_INCLUDE_DIR}/WorkerThread.h")
+set(MIKAN_COMMON_COREAPP_SOURCES
+	${MIKAN_COMMON_COREAPP_HEADERS}
+	"${MIKAN_COMMON_COREAPP_INCLUDE_DIR}/Logger.cpp"
+	"${MIKAN_COMMON_COREAPP_INCLUDE_DIR}/ThreadUtils.cpp"
+	"${MIKAN_COMMON_COREAPP_INCLUDE_DIR}/WorkerThread.cpp")
+
+# -- Video (device interfaces, headers only) ----------------------------------
+set(MIKAN_COMMON_VIDEO_INCLUDE_DIR "${MIKAN_COMMON_ROOT_DIR}/src/Video")
+set(MIKAN_COMMON_VIDEO_HEADERS
+	"${MIKAN_COMMON_VIDEO_INCLUDE_DIR}/IUsbVideoDevice.h"
+	"${MIKAN_COMMON_VIDEO_INCLUDE_DIR}/IUsbVideoDeviceManager.h"
+	"${MIKAN_COMMON_VIDEO_INCLUDE_DIR}/IVideoDevice.h")
+set(MIKAN_COMMON_VIDEO_SOURCES ${MIKAN_COMMON_VIDEO_HEADERS})
+
+# -- WMFVideo (Windows Media Foundation capture backend) ----------------------
+set(MIKAN_COMMON_WMFVIDEO_INCLUDE_DIR "${MIKAN_COMMON_ROOT_DIR}/src/WMFVideo")
+set(MIKAN_COMMON_WMFVIDEO_HEADERS
+	"${MIKAN_COMMON_WMFVIDEO_INCLUDE_DIR}/DeviceHotplugNotifier.h"
+	"${MIKAN_COMMON_WMFVIDEO_INCLUDE_DIR}/MikanWMFVideoDevice.h"
+	"${MIKAN_COMMON_WMFVIDEO_INCLUDE_DIR}/MikanWMFVideoDeviceManager.h"
+	"${MIKAN_COMMON_WMFVIDEO_INCLUDE_DIR}/WMFDeviceInfo.h"
+	"${MIKAN_COMMON_WMFVIDEO_INCLUDE_DIR}/WMFDeviceList.h"
+	"${MIKAN_COMMON_WMFVIDEO_INCLUDE_DIR}/WMFUtility.h"
+	"${MIKAN_COMMON_WMFVIDEO_INCLUDE_DIR}/WMFVideoFrameProcessor.h")
+set(MIKAN_COMMON_WMFVIDEO_SOURCES
+	${MIKAN_COMMON_WMFVIDEO_HEADERS}
+	"${MIKAN_COMMON_WMFVIDEO_INCLUDE_DIR}/DeviceHotplugNotifier.cpp"
+	"${MIKAN_COMMON_WMFVIDEO_INCLUDE_DIR}/MikanWMFVideoDevice.cpp"
+	"${MIKAN_COMMON_WMFVIDEO_INCLUDE_DIR}/MikanWMFVideoDeviceManager.cpp"
+	"${MIKAN_COMMON_WMFVIDEO_INCLUDE_DIR}/WMFDeviceInfo.cpp"
+	"${MIKAN_COMMON_WMFVIDEO_INCLUDE_DIR}/WMFDeviceList.cpp"
+	"${MIKAN_COMMON_WMFVIDEO_INCLUDE_DIR}/WMFUtility.cpp"
+	"${MIKAN_COMMON_WMFVIDEO_INCLUDE_DIR}/WMFVideoFrameProcessor.cpp")
+set(MIKAN_COMMON_WMFVIDEO_LIBS mfplat mf mfuuid mfreadwrite wmcodecdspuuid winmm shlwapi)
