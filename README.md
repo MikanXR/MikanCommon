@@ -2,18 +2,21 @@
 
 Source files shared by [MikanXR](https://github.com/MikanXR/MikanXR) and [MikanTrack](https://github.com/MikanXR/MikanTrack). Each application fetches this repo at a pinned commit and compiles the files into its own targets, so a fix lands once.
 
-MikanCommon builds no library. MikanXR compiles these files into `MikanUtility.dll`, `MikanCoreApp.dll` and its WMF video plugin. MikanTrack compiles them into its one executable. The files are the same, and the export headers and definitions around them belong to each application.
+MikanCommon builds no library. MikanXR compiles these files into `MikanUtility.dll`, `MikanCoreApp.dll` and its camera capture plugins. MikanTrack compiles them into its one executable. The files are the same, and the export headers and definitions around them belong to each application.
 
 ## Source sets
 
 | Set | Folder | Contents |
 |---|---|---|
-| `UTILITY` | `src/Utility` | `PathUtils`, `StringUtils`, `UsbDeviceIds`, `MemoryUtils.h` |
+| `UTILITY` | `src/Utility` | `OSUtils`, `PathUtils`, `StringUtils`, `UsbDeviceIds`, `MemoryUtils.h` |
 | `COREAPP` | `src/CoreApp` | `Logger`, `ThreadUtils`, `WorkerThread` |
 | `VIDEO` | `src/Video` | The video device interfaces: `IVideoDevice.h`, `IUsbVideoDevice.h`, `IUsbVideoDeviceManager.h` |
 | `WMFVIDEO` | `src/WMFVideo` | The Windows Media Foundation capture backend: device enumeration, hotplug, the source reader callback, the vendor decoder workarounds |
+| `V4L2VIDEO` | `src/V4L2Video` | The Linux V4L2 capture backend: device enumeration, hotplug, the capture stream, the Motion-JPEG decoder |
 
-`cmake/MikanCommonSources.cmake` sets three variables per set: `MIKAN_COMMON_<SET>_INCLUDE_DIR`, `MIKAN_COMMON_<SET>_HEADERS` and `MIKAN_COMMON_<SET>_SOURCES`. It also sets `MIKAN_COMMON_WMFVIDEO_LIBS`, the system libraries the WMF backend links.
+`cmake/MikanCommonSources.cmake` sets three variables per set: `MIKAN_COMMON_<SET>_INCLUDE_DIR`, `MIKAN_COMMON_<SET>_HEADERS` and `MIKAN_COMMON_<SET>_SOURCES`. It also sets `MIKAN_COMMON_WMFVIDEO_LIBS`, the system libraries the WMF backend links, and `MIKAN_COMMON_V4L2VIDEO_LIBS`, the imported target the V4L2 backend links.
+
+Every set is defined on every platform. A consumer compiles `WMFVIDEO` on Windows and `V4L2VIDEO` on Linux. Both implement the interfaces in `VIDEO`, and the other sets compile on both platforms.
 
 ## Consuming it
 
@@ -47,6 +50,8 @@ A target that builds a DLL makes the export macros `__declspec(dllexport)`. A ta
 
 The `WMFVIDEO` set expects `MFStartup` to have been called by the application before the device manager starts.
 
+The `V4L2VIDEO` set links libjpeg. The consuming project calls `find_package(JPEG REQUIRED)` before it links `MIKAN_COMMON_V4L2VIDEO_LIBS`.
+
 ### Working on MikanCommon and an application together
 
 Point the application's build at a local checkout, and both build against the same working copy before anything is committed:
@@ -59,10 +64,12 @@ The override is a cache entry, so the build directory keeps it until it is clear
 
 ## Building it on its own
 
-The standalone build compiles and links every set twice, once the way each consumer does:
+The standalone build compiles and links every set the platform uses twice, once the way each consumer does:
 
-- `MikanCommonStandaloneUnity`: a unity build with the full `windows.h`, as MikanXR compiles
-- `MikanCommonStandaloneLean`: one translation unit per file with `WIN32_LEAN_AND_MEAN`, as MikanTrack compiles
+- `MikanCommonStandaloneUnity`: a unity build, with the full `windows.h` on Windows, as MikanXR compiles
+- `MikanCommonStandaloneLean`: one translation unit per file, with `WIN32_LEAN_AND_MEAN` on Windows, as MikanTrack compiles
+
+On Windows, with Visual Studio:
 
 ```bash
 cmake -S . -B build -A x64
@@ -76,7 +83,23 @@ cmake --build build --config RelWithDebInfo --parallel
 ctest --test-dir build -C RelWithDebInfo --output-on-failure
 ```
 
-Each executable runs a few checks that need no hardware. With `--devices` it also starts Media Foundation and lists the cameras the backend enumerates:
+On Linux, with a C++20 compiler, Ninja and the libjpeg development package (`libjpeg-dev` on Ubuntu):
+
+```bash
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
+```
+
+```bash
+cmake --build build --parallel
+```
+
+```bash
+ctest --test-dir build --output-on-failure
+```
+
+CI builds the Linux shape with g++ against libstdc++ and with clang against libc++.
+
+Each executable runs a few checks that need no hardware. With `--devices` it also lists the cameras the platform's backend enumerates:
 
 ```bash
 build/RelWithDebInfo/MikanCommonStandaloneLean.exe --devices
