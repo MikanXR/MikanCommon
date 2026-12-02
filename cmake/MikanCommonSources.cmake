@@ -4,12 +4,16 @@
 # builds no library of its own: each application compiles these files into its
 # own targets, with its own export headers and definitions.
 #
-# Per set <SET> in UTILITY, COREAPP, VIDEO, WMFVIDEO:
+# Per set <SET> in UTILITY, COREAPP, VIDEO, WMFVIDEO, V4L2VIDEO:
 #   MIKAN_COMMON_<SET>_INCLUDE_DIR   the folder its headers are included from
 #   MIKAN_COMMON_<SET>_HEADERS       its headers
 #   MIKAN_COMMON_<SET>_SOURCES       its headers and sources, for add_library/add_executable
 #
 # MIKAN_COMMON_WMFVIDEO_LIBS names the system libraries the WMF backend links.
+# MIKAN_COMMON_V4L2VIDEO_LIBS names the imported target the V4L2 backend links.
+#
+# Every set is defined on every platform. A consumer compiles WMFVIDEO on
+# Windows and V4L2VIDEO on Linux, and the other sets on both.
 #
 # What the consuming target supplies:
 #   UTILITY    MikanUtilityExport.h on the include path, and the definitions
@@ -17,6 +21,8 @@
 #   COREAPP    MikanCoreAppExport.h on the include path
 #   WMFVIDEO   MikanProfiler.h on the include path, defining MIKAN_PROFILE_SCOPE(name),
 #              plus the UTILITY, COREAPP and VIDEO include folders
+#   V4L2VIDEO  find_package(JPEG REQUIRED) before it links MIKAN_COMMON_V4L2VIDEO_LIBS,
+#              plus the COREAPP and VIDEO include folders
 
 get_filename_component(MIKAN_COMMON_ROOT_DIR "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 
@@ -24,11 +30,13 @@ get_filename_component(MIKAN_COMMON_ROOT_DIR "${CMAKE_CURRENT_LIST_DIR}/.." ABSO
 set(MIKAN_COMMON_UTILITY_INCLUDE_DIR "${MIKAN_COMMON_ROOT_DIR}/src/Utility")
 set(MIKAN_COMMON_UTILITY_HEADERS
 	"${MIKAN_COMMON_UTILITY_INCLUDE_DIR}/MemoryUtils.h"
+	"${MIKAN_COMMON_UTILITY_INCLUDE_DIR}/OSUtils.h"
 	"${MIKAN_COMMON_UTILITY_INCLUDE_DIR}/PathUtils.h"
 	"${MIKAN_COMMON_UTILITY_INCLUDE_DIR}/StringUtils.h"
 	"${MIKAN_COMMON_UTILITY_INCLUDE_DIR}/UsbDeviceIds.h")
 set(MIKAN_COMMON_UTILITY_SOURCES
 	${MIKAN_COMMON_UTILITY_HEADERS}
+	"${MIKAN_COMMON_UTILITY_INCLUDE_DIR}/OSUtils.cpp"
 	"${MIKAN_COMMON_UTILITY_INCLUDE_DIR}/PathUtils.cpp"
 	"${MIKAN_COMMON_UTILITY_INCLUDE_DIR}/StringUtils.cpp"
 	"${MIKAN_COMMON_UTILITY_INCLUDE_DIR}/UsbDeviceIds.cpp")
@@ -73,3 +81,22 @@ set(MIKAN_COMMON_WMFVIDEO_SOURCES
 	"${MIKAN_COMMON_WMFVIDEO_INCLUDE_DIR}/WMFUtility.cpp"
 	"${MIKAN_COMMON_WMFVIDEO_INCLUDE_DIR}/WMFVideoFrameProcessor.cpp")
 set(MIKAN_COMMON_WMFVIDEO_LIBS mfplat mf mfuuid mfreadwrite wmcodecdspuuid winmm shlwapi)
+
+# -- V4L2Video (Linux V4L2 capture backend) -----------------------------------
+set(MIKAN_COMMON_V4L2VIDEO_INCLUDE_DIR "${MIKAN_COMMON_ROOT_DIR}/src/V4L2Video")
+set(MIKAN_COMMON_V4L2VIDEO_HEADERS
+	"${MIKAN_COMMON_V4L2VIDEO_INCLUDE_DIR}/MikanV4L2VideoDevice.h"
+	"${MIKAN_COMMON_V4L2VIDEO_INCLUDE_DIR}/MikanV4L2VideoDeviceManager.h"
+	"${MIKAN_COMMON_V4L2VIDEO_INCLUDE_DIR}/V4L2DeviceInfo.h"
+	"${MIKAN_COMMON_V4L2VIDEO_INCLUDE_DIR}/V4L2DeviceList.h"
+	"${MIKAN_COMMON_V4L2VIDEO_INCLUDE_DIR}/V4L2JpegDecoder.h"
+	"${MIKAN_COMMON_V4L2VIDEO_INCLUDE_DIR}/V4L2VideoFrameStream.h")
+set(MIKAN_COMMON_V4L2VIDEO_SOURCES
+	${MIKAN_COMMON_V4L2VIDEO_HEADERS}
+	"${MIKAN_COMMON_V4L2VIDEO_INCLUDE_DIR}/MikanV4L2VideoDevice.cpp"
+	"${MIKAN_COMMON_V4L2VIDEO_INCLUDE_DIR}/MikanV4L2VideoDeviceManager.cpp"
+	"${MIKAN_COMMON_V4L2VIDEO_INCLUDE_DIR}/V4L2DeviceInfo.cpp"
+	"${MIKAN_COMMON_V4L2VIDEO_INCLUDE_DIR}/V4L2DeviceList.cpp"
+	"${MIKAN_COMMON_V4L2VIDEO_INCLUDE_DIR}/V4L2JpegDecoder.cpp"
+	"${MIKAN_COMMON_V4L2VIDEO_INCLUDE_DIR}/V4L2VideoFrameStream.cpp")
+set(MIKAN_COMMON_V4L2VIDEO_LIBS JPEG::JPEG)

@@ -32,10 +32,6 @@ MIKAN_UTILITY_FUNC(std::filesystem::path) getHomeDirectory();
 /// roaming profile between machines.
 MIKAN_UTILITY_FUNC(std::filesystem::path) getLocalDataDirectory();
 
-/// Open a file with the OS's default application for its type (e.g. a freshly
-/// exported calibration-board PNG in the image viewer, ready to print)
-MIKAN_UTILITY_FUNC(bool) openFileWithDefaultApplication(const std::filesystem::path& filePath);
-
 /// Get the directory of the currently loaded project (empty if no project is loaded)
 MIKAN_UTILITY_FUNC(std::filesystem::path) getProjectDirectory();
 

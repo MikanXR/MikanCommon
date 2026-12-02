@@ -2,7 +2,7 @@
 
 Status: proposed, not approved. Nothing in MikanXR or MikanTrack has been changed. This repo holds the merged files and builds on its own (see the [README](../../README.md)). This document is the plan for the two applications to drop their copies and compile these files instead.
 
-The merged files were built from MikanXR `039d1708` and MikanTrack `66271429`. A change to a moved file in either application after those commits has to be carried into MikanCommon before that application switches.
+The merged files were built from MikanXR `039d1708` and MikanTrack `66271429`, then brought level with MikanXR `8b51de56`. MikanTrack had no changes to carry at that point. A change to a moved file in either application after those commits has to be carried into MikanCommon before that application switches.
 
 ## What each application takes on
 
@@ -16,7 +16,7 @@ MikanXR's versions were the base of the merge, so MikanXR changes little and Mik
 
 - `WMFDeviceList` reads USB vendor and product ids through `parseUsbDeviceIds`, which ignores case and does not require the ids at the start of the symbolic link.
 
-- `MikanUtility.dll` gains two exports, `PathUtils::openFileWithDefaultApplication` and `parseUsbDeviceIds`. The client SDK's DLL set and names do not change.
+- `MikanUtility.dll` gains one export, `parseUsbDeviceIds`. The client SDK's DLL set and names do not change.
 
 - `WMFVideoFrameProcessor::OnReadSample` opens a `MIKAN_PROFILE_SCOPE` zone, which MikanXR defines empty.
 
@@ -24,15 +24,16 @@ MikanXR's versions were the base of the merge, so MikanXR changes little and Mik
 
 - `Logger`: a thread safe stream writes its line once, under its lock, from its own destructor. A supplied callback remains an extra sink beside the console and the log file.
 
-- `StringUtils`: `mbstate_t` is initialized before conversion, and `formatWString` returns 0 for an empty buffer.
+- `StringUtils`: `mbstate_t` is initialized before conversion, and `formatWString` returns 0 for an empty buffer. It gains `copyString` and `compareIgnoreCase`.
 
-- `PathUtils`: gains `getLocalDataDirectory`, `makeStoredProjectPath` and `findRelocatedProjectResource`. `resolveProjectResource` returns an empty path for an empty input, where it used to return the project directory.
+- `PathUtils`: gains `getLocalDataDirectory`, `makeStoredProjectPath` and `findRelocatedProjectResource`. `resolveProjectResource` returns an empty path for an empty input, where it used to return the project directory. `openFileWithDefaultApplication` moves to `OSUtils`, which also brings `openUrl`, the command line launchers and the thread safe calendar time calls.
 
 - WMF device:
 	- A device is opened by its symbolic link, not by the index it held when the list was built, so a camera plugged in or pulled since enumeration no longer opens the wrong device.
 	- `addListener` and `removeListener` take a mutex the frame fan-out also holds. `removeListener` returns only once no frame is being delivered to that listener. A listener must not call it from inside `notifyVideoFrameReceived`. `VideoCaptureSystem::CameraSlot` already removes itself only from its destructor.
 	- `close` stops the stream, waits for the source reader's flush (up to two seconds), releases the frame processor as the COM object it is, and shuts the media source down, so the same camera can be opened again in the process.
 	- A failed `open` logs the stage that failed.
+	- The frame processor holds a mutex through each sample callback, and `dispose` takes it before it lets go of the listener and the reader. A callback still running after a flush that timed out can no longer outlive them.
 
 - WMF device manager:
 	- `startup` enumerates devices first and succeeds without a hotplug listener. `VideoCaptureSystem::startup` treats a false return as fatal, which now means only an enumeration failure.
@@ -49,7 +50,7 @@ MikanXR's versions were the base of the merge, so MikanXR changes little and Mik
 	- append `MIKAN_COMMON_UTILITY_SOURCES` to the library's sources
 	- add `MIKAN_COMMON_UTILITY_INCLUDE_DIR` as a `PUBLIC` include directory, so every target that links `MikanUtility` inherits it
 	- define `MIKAN_PROJECTS_FOLDER_NAME="MikanXR"` and `MIKAN_FONT_FOLDER_NAME="font"`
-	- delete `PathUtils`, `StringUtils` and `MemoryUtils` from `Public/` and `Private/`
+	- delete `OSUtils`, `PathUtils`, `StringUtils` and `MemoryUtils` from `Public/` and `Private/`
 
 3. `src/Libraries/MikanCoreApp/CMakeLists.txt`:
 	- append `MIKAN_COMMON_COREAPP_SOURCES` and `MIKAN_COMMON_VIDEO_HEADERS`
@@ -59,15 +60,17 @@ MikanXR's versions were the base of the merge, so MikanXR changes little and Mik
 
 4. `src/Plugins/MikanWMFVideo/CMakeLists.txt`: compile `MIKAN_COMMON_WMFVIDEO_SOURCES` with the local `MikanWMFVideoModule.cpp`, add `MIKAN_COMMON_WMFVIDEO_INCLUDE_DIR`, and delete every other file under `Private/`.
 
-5. Every target that names `MikanCoreApp/Public` or `MikanUtility/Public` by path also links the library, so the `PUBLIC` include directories reach it. A target the build shows to be an exception gets the include variable directly.
+5. `src/Plugins/MikanV4L2Video/CMakeLists.txt`: the same for `MIKAN_COMMON_V4L2VIDEO_SOURCES` and the local `MikanV4L2VideoModule.cpp`. The plugin keeps its own `find_package(JPEG REQUIRED)`.
 
-6. `tools/GenerateProjectFiles_X64.bat`: when the `MIKAN_COMMON_DIR` environment variable is set, pass `-DFETCHCONTENT_SOURCE_DIR_MIKANCOMMON=%MIKAN_COMMON_DIR%`.
+6. Every target that names `MikanCoreApp/Public` or `MikanUtility/Public` by path also links the library, so the `PUBLIC` include directories reach it. A target the build shows to be an exception gets the include variable directly.
 
-7. Docs:
+7. `tools/GenerateProjectFiles_X64.bat`: when the `MIKAN_COMMON_DIR` environment variable is set, pass `-DFETCHCONTENT_SOURCE_DIR_MIKANCOMMON=%MIKAN_COMMON_DIR%`. The Linux configure path gets the same override.
+
+8. Docs:
 	- `docs/reference/layout.md` and `modules.md`: the moved files and where they come from
 	- `docs/reference/build.md`: the fetch, the pin, the override and how to clear it from a build cache
 	- `docs/reference/commands.md`: the override variable
-	- `docs/reference/videosources.md`: where the WMF backend lives, the auto exposure behavior
+	- `docs/reference/videosources.md`: where the WMF and V4L2 backends live, the auto exposure behavior
 	- `docs/reference/debugging.md`: the timestamp format
 	- `docs/plan.md`: the later slices as one item
 
@@ -88,11 +91,33 @@ The moved files leave MikanXR's `FormatCheck`, which globs MikanXR's own `src/`.
 
 3. `src/Utility/` keeps `Profiler.h`, `SteadyClock`, `StreamingSoftware`, the `easy/` shim and the two export stubs. It gains `MikanProfiler.h`, one line that includes `Profiler.h`.
 
-4. `tools/GenerateProjectFiles_X64.bat`: the same `MIKAN_COMMON_DIR` override.
+4. `src/Calibration/PatternExport.cpp` calls `OSUtils::openFileWithDefaultApplication` in place of the `PathUtils` function.
 
-5. Docs: `NOTICE.md` (the moved rows name MikanCommon), `docs/reference/architecture.md`, `build.md`, `calibration.md` and `debugging.md` where they name the moved paths.
+5. `tools/GenerateProjectFiles_X64.bat`: the same `MIKAN_COMMON_DIR` override.
+
+6. Docs: `NOTICE.md` (the moved rows name MikanCommon), `docs/reference/architecture.md`, `build.md`, `calibration.md` and `debugging.md` where they name the moved paths.
 
 MikanTrack's own `CLAUDE.md` governs work in that repo.
+
+## MikanTrack's Linux port
+
+This repo builds on Linux, so the port starts from shared code for the pieces below. The port itself is MikanTrack's own work and is not planned here.
+
+What MikanCommon supplies on Linux:
+
+- The `V4L2VIDEO` set, the counterpart of `WMFVIDEO` behind the same `IUsbVideoDevice` and `IUsbVideoDeviceManager` interfaces. `VideoCaptureSystem` subclasses the WMF manager by name today, and would pick the manager per platform. The set needs libjpeg.
+
+- The POSIX branches of `PathUtils`, `StringUtils`, `OSUtils`, `ThreadUtils` and `Logger`, which MikanXR already runs on Linux.
+
+What it does not supply:
+
+- USB vendor and product ids for a V4L2 device. See the open questions.
+
+- A profiler mapping. `MikanProfiler.h` stays MikanTrack's own on every platform.
+
+- Sockets. MikanTrack's `UdpSocket` already carries POSIX branches. `AutomationSocket` is in the later slices.
+
+MikanTrack's export stubs define the macros empty, which is correct for an executable on Linux as it is on Windows.
 
 ## Order
 
@@ -112,6 +137,7 @@ MikanXR:
 - `unit_test_suite_cpp.exe`
 - `FormatCheck`
 - `INSTALL_CLIENT_SDK` and the `ClientSdkConsumer` build, confirming the SDK's DLL set is unchanged
+- The `build-linux` CI job, which compiles the V4L2 plugin from the shared set and runs both test suites on Linux
 - Live through `Mikan.exe -automationServer`: open a WMF camera, confirm frames, close it, open it again, and read the auto exposure line in the log
 
 MikanTrack, RelWithDebInfo:
@@ -123,6 +149,8 @@ MikanTrack, RelWithDebInfo:
 
 - Whether MikanXR's `MikanProfiler.h` should map onto easy_profiler. The WMF plugin links no profiler today, so the empty macro loses nothing. Mapping it means the plugin links easy_profiler.
 
+- How MikanTrack reads USB vendor and product ids on Linux. `WebcamIntrinsicsTable` keys on them through `parseUsbDeviceIds`, which reads the Windows symbolic link form. A V4L2 device path does not carry the ids. They are in sysfs beside the video node, so a Linux lookup would sit next to `parseUsbDeviceIds` or in the V4L2 device list.
+
 - Whether the standalone check stays a single executable with a few assertions or grows into this repo's unit tests. MikanXR's and MikanTrack's own tests cover the moved code today.
 
 ## Later slices
@@ -130,7 +158,13 @@ MikanTrack, RelWithDebInfo:
 Each needs the same file-by-file merge before it moves:
 
 - Math: `MathUtility` (identical), `MathGLM` and `Transform.h` (a few lines apart). `MathMikan` stays in each application, because it is written against that application's own vector types.
-- Automation: `AutomationProtocol` (identical), `AutomationSocket`, `tools/automate.py`
+- Automation: `AutomationProtocol` (identical), `AutomationSocket`, `tools/automate.py`. MikanXR's `AutomationSocket` has POSIX sockets, a bind scope and a channel name. MikanTrack's is Winsock only and has the ephemeral port with `getBoundPort`. The merge keeps both.
 - OpenCV glue: `OpenCVFwd.h`, `MathOpenCV` (identical)
 - `FrameTimer` (identical)
 - Calibration pattern finders, `CameraMath` and `MonoLensDistortionCalibrator`, which have diverged by a hundred lines or more each and need reconciling first
+
+Not planned to move:
+
+- `CrashHandler` stays in MikanXR. It writes minidumps through dbghelp on Windows and Breakpad on Linux. MikanTrack has no crash handler, so moving it would add a Breakpad dependency with no second consumer.
+
+- `HttpDownloader`, `HashUtils` and `DirectoryWatcher` have Windows and POSIX implementations in MikanXR, and MikanTrack uses none of them.

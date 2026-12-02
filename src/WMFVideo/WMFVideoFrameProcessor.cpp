@@ -49,7 +49,10 @@ HRESULT WMFVideoFrameProcessor::init(IMFMediaSource* pSource)
 
 		// Release our reference to the source reader. Anything Media Foundation
 		// still holds is its own to release.
-		MemoryUtils::safeRelease(&m_pSourceReader);
+		{
+			std::lock_guard<std::mutex> lock(m_callbackMutex);
+			MemoryUtils::safeRelease(&m_pSourceReader);
+		}
 
 		// Give MFTs time to clean up (workaround for AMD/NVIDIA MFT cleanup issues)
 		Sleep(100);
@@ -384,14 +387,24 @@ HRESULT WMFVideoFrameProcessor::init(IMFMediaSource* pSource)
 
 void WMFVideoFrameProcessor::dispose()
 {
+	// Not under the callback mutex: the reader reports the flush only after a callback that
+	// is already running has returned, and that callback needs the mutex to get there
 	stopVideoFrameStream();
 
-	// One release per reference held here. Driving the reader's count to zero
-	// destroyed it under Media Foundation's own references and the work queue
-	// thread that was still delivering into it.
-	MemoryUtils::safeRelease(&m_pNativeInputType);
-	MemoryUtils::safeRelease(&m_pDecoderTransform);
-	MemoryUtils::safeRelease(&m_pSourceReader);
+	{
+		// Waits for a callback still running after a flush that timed out or failed. Once this
+		// is held no callback is in flight, and a later one finds the stream stopped.
+		std::lock_guard<std::mutex> lock(m_callbackMutex);
+
+		m_videoSourceListener= nullptr;
+
+		// One release per reference held here. Driving the reader's count to zero
+		// destroyed it under Media Foundation's own references and the work queue
+		// thread that was still delivering into it.
+		MemoryUtils::safeRelease(&m_pNativeInputType);
+		MemoryUtils::safeRelease(&m_pDecoderTransform);
+		MemoryUtils::safeRelease(&m_pSourceReader);
+	}
 
 	MIKAN_LOG_INFO("WMFVideoFrameProcessor::dispose") << "Disposing video frame reader for device: " << m_deviceIndex;
 }
@@ -496,6 +509,10 @@ STDMETHODIMP WMFVideoFrameProcessor::OnReadSample(HRESULT hrStatus, DWORD dwStre
 												  LONGLONG llTimestamp, IMFSample* pSample)
 {
 	MIKAN_PROFILE_SCOPE("Camera sample");
+
+	// dispose takes this before it lets go of the listener and the reader, so neither can
+	// go away under a callback
+	std::lock_guard<std::mutex> lock(m_callbackMutex);
 
 	// Check if we're still running
 	if (m_state != State::Running)

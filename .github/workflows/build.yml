@@ -41,3 +41,41 @@ jobs:
 
       - name: Run standalone checks
         run: ctest --test-dir build -C Release --output-on-failure
+
+  # The Linux shape: the V4L2 backend in the WMF backend's place and the POSIX
+  # branches of the utilities, against the two C++ runtimes MikanXR's CI builds.
+  standalone-linux:
+    name: standalone-linux (${{ matrix.name }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: gcc-libstdcxx
+            packages: ""
+            cxx: g++
+            cxxflags: ""
+          - name: clang-libcxx
+            packages: clang lld libc++-dev libc++abi-dev
+            cxx: clang++
+            cxxflags: -stdlib=libc++
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get -o Acquire::Retries=5 update
+          sudo apt-get -o Acquire::Retries=5 install -y ninja-build libjpeg-dev ${{ matrix.packages }}
+
+      - name: Configure
+        run: >
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_CXX_COMPILER=${{ matrix.cxx }}
+          "-DCMAKE_CXX_FLAGS=${{ matrix.cxxflags }}"
+
+      - name: Build
+        run: cmake --build build --parallel
+
+      - name: Run standalone checks
+        run: ctest --test-dir build --output-on-failure

@@ -10,13 +10,20 @@ if(NOT PROJECT_IS_TOP_LEVEL)
 	return()
 endif()
 
-if(NOT MSVC)
-	message(FATAL_ERROR "The standalone build is Windows/MSVC only")
+if(NOT (WIN32 AND MSVC) AND NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+	message(FATAL_ERROR "The standalone build covers Windows with MSVC, and Linux")
 endif()
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-add_compile_options(/MP /W3)
+if(MSVC)
+	add_compile_options(/MP /W3)
+else()
+	add_compile_options(-Wall)
+	# The V4L2 backend decodes Motion-JPEG modes itself
+	find_package(JPEG REQUIRED)
+	find_package(Threads REQUIRED)
+endif()
 
 include(cmake/MikanCommonSources.cmake)
 
@@ -25,41 +32,52 @@ file(GLOB MIKAN_COMMON_STANDALONE_SRC
 	"${MIKAN_COMMON_STANDALONE_DIR}/*.h"
 	"${MIKAN_COMMON_STANDALONE_DIR}/*.cpp")
 
-# Every set compiled straight into one executable, so each symbol a set
-# references has to resolve at link time
+# Every set this platform uses compiled straight into one executable, so each
+# symbol a set references has to resolve at link time
 function(mikan_common_add_standalone target)
 	add_executable(${target}
 		${MIKAN_COMMON_STANDALONE_SRC}
 		${MIKAN_COMMON_UTILITY_SOURCES}
 		${MIKAN_COMMON_COREAPP_SOURCES}
-		${MIKAN_COMMON_VIDEO_SOURCES}
-		${MIKAN_COMMON_WMFVIDEO_SOURCES})
+		${MIKAN_COMMON_VIDEO_SOURCES})
 	target_include_directories(${target} PRIVATE
 		${MIKAN_COMMON_STANDALONE_DIR}
 		${MIKAN_COMMON_UTILITY_INCLUDE_DIR}
 		${MIKAN_COMMON_COREAPP_INCLUDE_DIR}
-		${MIKAN_COMMON_VIDEO_INCLUDE_DIR}
-		${MIKAN_COMMON_WMFVIDEO_INCLUDE_DIR})
+		${MIKAN_COMMON_VIDEO_INCLUDE_DIR})
 	target_compile_definitions(${target} PRIVATE
-		NOMINMAX
-		_CRT_SECURE_NO_WARNINGS
-		_SILENCE_CXX17_CODECVT_HEADER_DEPRECATION_WARNING
 		MIKAN_PROJECTS_FOLDER_NAME="MikanCommon"
 		MIKAN_FONT_FOLDER_NAME="font")
-	target_link_libraries(${target} PRIVATE ${MIKAN_COMMON_WMFVIDEO_LIBS} delayimp)
-	# Media Foundation loads on first use, so the checks that need no camera
-	# run on a machine that does not have it installed
-	target_link_options(${target} PRIVATE
-		/DELAYLOAD:mfplat.dll /DELAYLOAD:mf.dll /DELAYLOAD:mfreadwrite.dll)
+
+	if(WIN32)
+		target_sources(${target} PRIVATE ${MIKAN_COMMON_WMFVIDEO_SOURCES})
+		target_include_directories(${target} PRIVATE ${MIKAN_COMMON_WMFVIDEO_INCLUDE_DIR})
+		target_compile_definitions(${target} PRIVATE
+			NOMINMAX
+			_CRT_SECURE_NO_WARNINGS
+			_SILENCE_CXX17_CODECVT_HEADER_DEPRECATION_WARNING)
+		target_link_libraries(${target} PRIVATE ${MIKAN_COMMON_WMFVIDEO_LIBS} delayimp)
+		# Media Foundation loads on first use, so the checks that need no camera
+		# run on a machine that does not have it installed
+		target_link_options(${target} PRIVATE
+			/DELAYLOAD:mfplat.dll /DELAYLOAD:mf.dll /DELAYLOAD:mfreadwrite.dll)
+	else()
+		target_sources(${target} PRIVATE ${MIKAN_COMMON_V4L2VIDEO_SOURCES})
+		target_include_directories(${target} PRIVATE ${MIKAN_COMMON_V4L2VIDEO_INCLUDE_DIR})
+		target_link_libraries(${target} PRIVATE ${MIKAN_COMMON_V4L2VIDEO_LIBS} Threads::Threads)
+	endif()
 endfunction()
 
-# The shape MikanXR compiles: unity build, full windows.h
+# The shape MikanXR compiles: unity build, and on Windows the full windows.h
 mikan_common_add_standalone(MikanCommonStandaloneUnity)
 set_target_properties(MikanCommonStandaloneUnity PROPERTIES UNITY_BUILD ON)
 
-# The shape MikanTrack compiles: one translation unit per file, lean windows.h
+# The shape MikanTrack compiles: one translation unit per file, and on Windows
+# the lean windows.h
 mikan_common_add_standalone(MikanCommonStandaloneLean)
-target_compile_definitions(MikanCommonStandaloneLean PRIVATE WIN32_LEAN_AND_MEAN)
+if(WIN32)
+	target_compile_definitions(MikanCommonStandaloneLean PRIVATE WIN32_LEAN_AND_MEAN)
+endif()
 
 enable_testing()
 add_test(NAME StandaloneUnity COMMAND MikanCommonStandaloneUnity)
