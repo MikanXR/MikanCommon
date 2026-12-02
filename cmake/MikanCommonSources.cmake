@@ -4,7 +4,7 @@
 # builds no library of its own: each application compiles these files into its
 # own targets, with its own export headers and definitions.
 #
-# Per set <SET> in UTILITY, COREAPP, VIDEO, WMFVIDEO, V4L2VIDEO:
+# Per set <SET> in UTILITY, COREAPP, MATH, VIDEO, WMFVIDEO, V4L2VIDEO:
 #   MIKAN_COMMON_<SET>_INCLUDE_DIR   the folder its headers are included from
 #   MIKAN_COMMON_<SET>_HEADERS       its headers
 #   MIKAN_COMMON_<SET>_SOURCES       its headers and sources, for add_library/add_executable
@@ -19,6 +19,8 @@
 #   UTILITY    MikanUtilityExport.h on the include path, and the definitions
 #              MIKAN_PROJECTS_FOLDER_NAME and MIKAN_FONT_FOLDER_NAME (quoted strings)
 #   COREAPP    MikanCoreAppExport.h on the include path
+#   MATH       MikanMathExport.h and GLM on the include path, and GLM_ENABLE_EXPERIMENTAL
+#              defined where the consumer's GLM requires it for the gtx headers
 #   WMFVIDEO   MikanProfiler.h on the include path, defining MIKAN_PROFILE_SCOPE(name),
 #              plus the UTILITY, COREAPP and VIDEO include folders
 #   V4L2VIDEO  find_package(JPEG REQUIRED) before it links MIKAN_COMMON_V4L2VIDEO_LIBS,
@@ -52,6 +54,17 @@ set(MIKAN_COMMON_COREAPP_SOURCES
 	"${MIKAN_COMMON_COREAPP_INCLUDE_DIR}/Logger.cpp"
 	"${MIKAN_COMMON_COREAPP_INCLUDE_DIR}/ThreadUtils.cpp"
 	"${MIKAN_COMMON_COREAPP_INCLUDE_DIR}/WorkerThread.cpp")
+
+# -- Math (GLM helpers) --------------------------------------------------------
+set(MIKAN_COMMON_MATH_INCLUDE_DIR "${MIKAN_COMMON_ROOT_DIR}/src/Math")
+set(MIKAN_COMMON_MATH_HEADERS
+	"${MIKAN_COMMON_MATH_INCLUDE_DIR}/MathGLM.h"
+	"${MIKAN_COMMON_MATH_INCLUDE_DIR}/MathUtility.h"
+	"${MIKAN_COMMON_MATH_INCLUDE_DIR}/Transform.h")
+set(MIKAN_COMMON_MATH_SOURCES
+	${MIKAN_COMMON_MATH_HEADERS}
+	"${MIKAN_COMMON_MATH_INCLUDE_DIR}/MathGLM.cpp"
+	"${MIKAN_COMMON_MATH_INCLUDE_DIR}/MathUtility.cpp")
 
 # -- Video (device interfaces, headers only) ----------------------------------
 set(MIKAN_COMMON_VIDEO_INCLUDE_DIR "${MIKAN_COMMON_ROOT_DIR}/src/Video")

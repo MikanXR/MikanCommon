@@ -10,6 +10,7 @@ MikanCommon builds no library. MikanXR compiles these files into `MikanUtility.d
 |---|---|---|
 | `UTILITY` | `src/Utility` | `OSUtils`, `PathUtils`, `StringUtils`, `UsbDeviceIds`, `MemoryUtils.h` |
 | `COREAPP` | `src/CoreApp` | `Logger`, `ThreadUtils`, `WorkerThread` |
+| `MATH` | `src/Math` | `MathUtility`, `MathGLM`, `Transform.h`: scalar helpers, GLM vector, quaternion and matrix helpers, and the `GlmTransform` class |
 | `VIDEO` | `src/Video` | The video device interfaces: `IVideoDevice.h`, `IUsbVideoDevice.h`, `IUsbVideoDeviceManager.h` |
 | `WMFVIDEO` | `src/WMFVideo` | The Windows Media Foundation capture backend: device enumeration, hotplug, the source reader callback, the vendor decoder workarounds |
 | `V4L2VIDEO` | `src/V4L2Video` | The Linux V4L2 capture backend: device enumeration, hotplug, the capture stream, the Motion-JPEG decoder |
@@ -42,6 +43,10 @@ The pin is a full commit SHA, never a branch, so a build is reproducible and an 
 
 - `MikanCoreAppExport.h`, defining `MIKAN_COREAPP_FUNC(rval)` and `MIKAN_COREAPP_CLASS`, for the `COREAPP` set.
 
+- `MikanMathExport.h`, defining `MIKAN_MATH_FUNC(rval)` and `MIKAN_MATH_CLASS`, for the `MATH` set.
+
+- GLM on the include path, for the `MATH` set. The set compiles against the GLM commit each application pins. A consumer whose GLM requires `GLM_ENABLE_EXPERIMENTAL` for the `gtx` headers defines it on the target.
+
 - `MikanProfiler.h`, defining `MIKAN_PROFILE_SCOPE(name)`, for the `WMFVIDEO` set. An application with no profiler defines it empty.
 
 - The compile definitions `MIKAN_PROJECTS_FOLDER_NAME` and `MIKAN_FONT_FOLDER_NAME`, as quoted strings, on the target that compiles `PathUtils.cpp`. They name the folder under Documents that holds the application's projects and the folder under `resources` that holds its fonts. The file fails to compile without them.
@@ -66,8 +71,10 @@ The override is a cache entry, so the build directory keeps it until it is clear
 
 The standalone build compiles and links every set the platform uses twice, once the way each consumer does:
 
-- `MikanCommonStandaloneUnity`: a unity build, with the full `windows.h` on Windows, as MikanXR compiles
-- `MikanCommonStandaloneLean`: one translation unit per file, with `WIN32_LEAN_AND_MEAN` on Windows, as MikanTrack compiles
+- `MikanCommonStandaloneUnity`: a unity build against MikanXR's GLM commit, with the full `windows.h` on Windows, as MikanXR compiles
+- `MikanCommonStandaloneLean`: one translation unit per file against MikanTrack's GLM commit, with `WIN32_LEAN_AND_MEAN` on Windows, as MikanTrack compiles
+
+The configure step fetches both GLM commits as headers. When an application moves its GLM pin, the matching commit in `CMakeLists.txt` moves with it.
 
 On Windows, with Visual Studio:
 

@@ -151,6 +151,22 @@ MikanTrack, RelWithDebInfo:
 - the self-test batch from `docs/reference/testing.md`, including `--test-automation` and the webcam table test that uses `UsbDeviceIds`
 - Live: every configured camera opens and delivers, closes and reopens without a hang, and a camera unplugged and replugged while the app runs is noticed
 
+## Math slice
+
+The `MATH` set holds `MathUtility`, `MathGLM` and `Transform.h`. MikanXR's files were the base, and `glm_shortest_arc` came from MikanTrack.
+
+MikanXR:
+
+- `src/Libraries/MikanMath/CMakeLists.txt` appends `MIKAN_COMMON_MATH_SOURCES` and adds `MIKAN_COMMON_MATH_INCLUDE_DIR` as a `PUBLIC` include directory
+- delete `MathUtility`, `MathGLM` and `Transform.h` from `MikanMath`, which keeps `MathMikan`, `SphericalHarmonics` and its export header
+- `MikanMath.dll` gains one export, `glm_shortest_arc`. The library is not part of the client SDK.
+
+MikanTrack:
+
+- add `MIKAN_COMMON_MATH_SOURCES` and `MIKAN_COMMON_MATH_INCLUDE_DIR` to `CMakeLists.txt`
+- delete `MathUtility`, `MathGLM`, `Transform.h` and the unused `MathMikan` from `src/Math`, which keeps `MathTypeConversion`, the plain-struct type headers and its export header
+- a default `GlmTransform` takes an identity rotation and an identity matrix, where MikanTrack's copy left both unset. Its switch runs `--replay-verify` before and after for that reason.
+
 ## Still open
 
 - No V4L2 camera has been opened through the shared backend.
@@ -170,11 +186,11 @@ MikanTrack, RelWithDebInfo:
 
 Each needs the same file-by-file merge before it moves:
 
-- Math: `MathUtility` (identical), `MathGLM` and `Transform.h` (a few lines apart). `MathMikan` stays in each application, because it is written against that application's own vector types.
 - Automation: `AutomationProtocol` (identical), `AutomationSocket`, `tools/automate.py`. MikanXR's `AutomationSocket` has POSIX sockets, a bind scope and a channel name. MikanTrack's is Winsock only and has the ephemeral port with `getBoundPort`. The merge keeps both.
-- OpenCV glue: `OpenCVFwd.h`, `MathOpenCV` (identical)
+- OpenCV glue: `OpenCVFwd.h`, `MathOpenCV` (identical), and `MathTypeConversion`. MikanXR's copy of the last also converts its VR device pose types, which need splitting out before it moves.
 - `FrameTimer` (identical)
 - Calibration pattern finders, `CameraMath` and `MonoLensDistortionCalibrator`, which have diverged by a hundred lines or more each and need reconciling first
+- Profiler: both applications wrap Tracy behind the same `MIKAN_PROFILE_*` macro names. MikanXR's `MikanProfiler.h` adds a manual start and stop, an is-connected query, and zones that record only once the profiler has started, where MikanTrack's `Profiler.h` has none of those. The build flag is `MIKAN_TRACY` in one and `MIKANTRACK_TRACY` in the other, and the GPU zone headers have diverged as well. Once it is shared, `MikanProfiler.h` stops being a header each consumer supplies.
 
 Not planned to move:
 
