@@ -162,7 +162,7 @@ std::filesystem::path getProjectsRootDirectory()
 	projectsRoot= homedir_buffer;
 	projectsRoot/= "Documents";
 #else
-	const char* home_dir= getenv("HOME");
+	const char* homedir= getenv("HOME");
 	if (homedir)
 	{
 		projectsRoot= homedir;
