@@ -27,6 +27,20 @@ endif()
 
 include(cmake/MikanCommonSources.cmake)
 
+# The MATH set is written against GLM, and the two consumers pin different
+# commits of it. Each is fetched as sources alone: the folder named by
+# SOURCE_SUBDIR does not exist, so no GLM target joins this build.
+include(FetchContent)
+FetchContent_Declare(glm_mikanxr
+	GIT_REPOSITORY "https://github.com/g-truc/glm.git"
+	GIT_TAG "cc98465e3508535ba8c7f6208df934c156a018dc"
+	SOURCE_SUBDIR "headers-only")
+FetchContent_Declare(glm_mikantrack
+	GIT_REPOSITORY "https://github.com/g-truc/glm.git"
+	GIT_TAG "6f14f4792a0cde5d0cf2c910506724d61cb95834"
+	SOURCE_SUBDIR "headers-only")
+FetchContent_MakeAvailable(glm_mikanxr glm_mikantrack)
+
 set(MIKAN_COMMON_STANDALONE_DIR "${CMAKE_CURRENT_LIST_DIR}/standalone")
 file(GLOB MIKAN_COMMON_STANDALONE_SRC
 	"${MIKAN_COMMON_STANDALONE_DIR}/*.h"
@@ -39,11 +53,13 @@ function(mikan_common_add_standalone target)
 		${MIKAN_COMMON_STANDALONE_SRC}
 		${MIKAN_COMMON_UTILITY_SOURCES}
 		${MIKAN_COMMON_COREAPP_SOURCES}
+		${MIKAN_COMMON_MATH_SOURCES}
 		${MIKAN_COMMON_VIDEO_SOURCES})
 	target_include_directories(${target} PRIVATE
 		${MIKAN_COMMON_STANDALONE_DIR}
 		${MIKAN_COMMON_UTILITY_INCLUDE_DIR}
 		${MIKAN_COMMON_COREAPP_INCLUDE_DIR}
+		${MIKAN_COMMON_MATH_INCLUDE_DIR}
 		${MIKAN_COMMON_VIDEO_INCLUDE_DIR})
 	target_compile_definitions(${target} PRIVATE
 		MIKAN_PROJECTS_FOLDER_NAME="MikanCommon"
@@ -68,13 +84,18 @@ function(mikan_common_add_standalone target)
 	endif()
 endfunction()
 
-# The shape MikanXR compiles: unity build, and on Windows the full windows.h
+# The shape MikanXR compiles: unity build, its GLM commit, and on Windows the
+# full windows.h
 mikan_common_add_standalone(MikanCommonStandaloneUnity)
 set_target_properties(MikanCommonStandaloneUnity PROPERTIES UNITY_BUILD ON)
+target_include_directories(MikanCommonStandaloneUnity SYSTEM PRIVATE ${glm_mikanxr_SOURCE_DIR})
 
-# The shape MikanTrack compiles: one translation unit per file, and on Windows
-# the lean windows.h
+# The shape MikanTrack compiles: one translation unit per file, its GLM commit
+# with the experimental extensions switched on, and on Windows the lean
+# windows.h
 mikan_common_add_standalone(MikanCommonStandaloneLean)
+target_include_directories(MikanCommonStandaloneLean SYSTEM PRIVATE ${glm_mikantrack_SOURCE_DIR})
+target_compile_definitions(MikanCommonStandaloneLean PRIVATE GLM_ENABLE_EXPERIMENTAL)
 if(WIN32)
 	target_compile_definitions(MikanCommonStandaloneLean PRIVATE WIN32_LEAN_AND_MEAN)
 endif()

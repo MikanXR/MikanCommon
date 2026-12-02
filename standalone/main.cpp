@@ -5,9 +5,12 @@
 
 #include "IUsbVideoDevice.h"
 #include "Logger.h"
+#include "MathGLM.h"
+#include "MathUtility.h"
 #include "OSUtils.h"
 #include "PathUtils.h"
 #include "StringUtils.h"
+#include "Transform.h"
 #include "UsbDeviceIds.h"
 
 #include <cstdio>
@@ -98,6 +101,33 @@ void checkOSUtils()
 	check(!OSUtils::openUrl("file:///etc/hosts"), "a URL that is not http or https is refused");
 }
 
+void checkMath()
+{
+	const float epsilon= 1e-4f;
+
+	check(clampf(5.f, 0.f, 1.f) == 1.f && clampf(-5.f, 0.f, 1.f) == 0.f, "a clamp holds a value inside its range");
+	check(lerpf(2.f, 4.f, 0.5f) == 3.f, "a lerp at one half is the midpoint");
+	check(is_nearly_equal(degrees_to_radians(180.f), k_real_pi, epsilon)
+			  && is_nearly_equal(radians_to_degrees(k_real_pi), 180.f, epsilon),
+		  "half a turn converts between degrees and radians");
+
+	// GLM leaves a default constructed quaternion and matrix unset, so the transform sets both
+	const GlmTransform defaultTransform;
+	const glm::quat& defaultRotation= defaultTransform.getRotation();
+	check(defaultRotation.w == 1.f && defaultRotation.x == 0.f && defaultRotation.y == 0.f && defaultRotation.z == 0.f,
+		  "a default transform has an identity rotation");
+	check(defaultTransform.getMat4() == glm::mat4(1.f), "a default transform has an identity matrix");
+
+	const glm::vec3 from(1.f, 0.f, 0.f);
+	const glm::vec3 to(0.f, 3.f, 0.f);
+	check(glm_vec3_is_nearly_equal(glm_shortest_arc(from, to) * from, glm::vec3(0.f, 1.f, 0.f), epsilon),
+		  "the shortest arc carries one direction onto another, whatever their lengths");
+	check(glm_shortest_arc(from, 2.f * from).w == 1.f, "the shortest arc between parallel directions is the identity");
+	check(glm_shortest_arc(glm::vec3(0.f), to).w == 1.f, "the shortest arc from a zero vector is the identity");
+	check(glm_vec3_is_nearly_equal(glm_shortest_arc(from, -from) * from, -from, epsilon),
+		  "the shortest arc between opposite directions is a half turn");
+}
+
 void listDevicesOfManager()
 {
 	PlatformVideoDeviceManager deviceManager;
@@ -154,6 +184,7 @@ int main(int argc, char** argv)
 	checkPathUtils();
 	checkStringUtils();
 	checkOSUtils();
+	checkMath();
 	if (bListDevices)
 		listDevices();
 

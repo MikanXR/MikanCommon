@@ -6,6 +6,8 @@ The files under `src/` were extracted from [MikanXR](https://github.com/MikanXR/
 
 A second pass took from MikanXR at `8b51de56`: `OSUtils`, the V4L2 capture backend under `src/V4L2Video`, `copyString` and `compareIgnoreCase`, and the frame processor's callback mutex. `OSUtils::openFileWithDefaultApplication` replaced the copy that had come from MikanTrack.
 
+The `MATH` set took `MathUtility`, `MathGLM` and `Transform.h` from MikanXR at `73d4cfb8`, and `glm_shortest_arc` from MikanTrack at `6b17cc2`.
+
 ## Adapted third-party code
 
 - `src/WMFVideo/WMFDeviceList.cpp`: device enumeration adapted from Evgeny Pereguda's CodeProject article "Capturing Video from Web-camera on Windows 7 and 8 by using Media Foundation" (https://www.codeproject.com/Tips/559437/Capturing-Video-from-Web-camera-on-Windows-and-by). The file header names it.
