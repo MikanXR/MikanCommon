@@ -1,6 +1,11 @@
 # Proposal: switch MikanXR and MikanTrack to MikanCommon
 
-Status: proposed, not approved. Nothing in MikanXR or MikanTrack has been changed. This repo holds the merged files and builds on its own (see the [README](../../README.md)). This document is the plan for the two applications to drop their copies and compile these files instead.
+Status: carried out, in review. Both applications have dropped their copies and compile these files from this repo, pinned at `491de05e`:
+
+- MikanXR in [MikanXR/MikanXR#143](https://github.com/MikanXR/MikanXR/pull/143)
+- MikanTrack in [MikanXR/MikanTrack#32](https://github.com/MikanXR/MikanTrack/pull/32)
+
+Neither is on its `main` branch until its pull request merges. The sections below are the plan as written, corrected where the work went differently. [Still open](#still-open) lists what was not checked.
 
 The merged files were built from MikanXR `039d1708` and MikanTrack `66271429`, then brought level with MikanXR `8b51de56`. MikanTrack had no changes to carry at that point. A change to a moved file in either application after those commits has to be carried into MikanCommon before that application switches.
 
@@ -62,7 +67,7 @@ MikanXR's versions were the base of the merge, so MikanXR changes little and Mik
 
 5. `src/Plugins/MikanV4L2Video/CMakeLists.txt`: the same for `MIKAN_COMMON_V4L2VIDEO_SOURCES` and the local `MikanV4L2VideoModule.cpp`. The plugin keeps its own `find_package(JPEG REQUIRED)`.
 
-6. Every target that names `MikanCoreApp/Public` or `MikanUtility/Public` by path also links the library, so the `PUBLIC` include directories reach it. A target the build shows to be an exception gets the include variable directly.
+6. Every target that names `MikanCoreApp/Public` or `MikanUtility/Public` by path also links the library, so the `PUBLIC` include directories reach it. No target turned out to be an exception. The unit tests name their V4L2 files through `MIKAN_COMMON_V4L2VIDEO_INCLUDE_DIR`.
 
 7. `tools/GenerateProjectFiles_X64.bat`: when the `MIKAN_COMMON_DIR` environment variable is set, pass `-DFETCHCONTENT_SOURCE_DIR_MIKANCOMMON=%MIKAN_COMMON_DIR%`. The Linux configure path gets the same override.
 
@@ -80,6 +85,7 @@ The moved files leave MikanXR's `FormatCheck`, which globs MikanXR's own `src/`.
 
 1. `CMakeLists.txt`:
 	- `include(FetchContent)`, the same declare, fetch, include and status line
+	- raise `cmake_minimum_required` from 3.15 to 3.21, which this repo's `CMakeLists.txt` needs when it is fetched
 	- add the four `MIKAN_COMMON_*_SOURCES` lists to the executable
 	- replace `src/Video/Interfaces` and `src/Video/WMF` in the include directories with the four `MIKAN_COMMON_*_INCLUDE_DIR` variables, and drop the `VIDEO_IFACE_SRC` and `VIDEO_WMF_SRC` globs
 	- define `MIKAN_PROJECTS_FOLDER_NAME="MikanTrack"` and `MIKAN_FONT_FOLDER_NAME="fonts"`
@@ -121,13 +127,13 @@ MikanTrack's export stubs define the macros empty, which is correct for an execu
 
 ## Order
 
-1. Switch MikanXR through the local override and run its checks.
-2. Switch MikanTrack through the local override and run its checks.
-3. Publish `MikanXR/MikanCommon`. Both applications then take the commit SHA as their pin.
-4. Configure each application once in a clean build directory without the override, to prove the pinned fetch. MikanTrack's existing `build/` is not wiped for this: it holds logs and a layout file.
-5. Doc pass in both applications.
+The plan had each application switch through the local override before this repo was published. This repo was published first, so each application took the pin directly:
 
-Until step 3 neither application builds without the override, so their switch commits and their pin commits land together.
+1. Publish `MikanXR/MikanCommon` and merge the Linux pass.
+2. Switch MikanXR on the pin and run its checks.
+3. Switch MikanTrack on the pin and run its checks.
+
+Each application's existing build tree was reconfigured in place and fetched the pin with no override, which is the pinned fetch proven. MikanTrack's `build/` was not wiped: it holds logs and a layout file.
 
 ## Verification
 
@@ -144,6 +150,14 @@ MikanTrack, RelWithDebInfo:
 
 - the self-test batch from `docs/reference/testing.md`, including `--test-automation` and the webcam table test that uses `UsbDeviceIds`
 - Live: every configured camera opens and delivers, closes and reopens without a hang, and a camera unplugged and replugged while the app runs is noticed
+
+## Still open
+
+- MikanXR on Linux: the first build of the V4L2 plugin and the unit tests from the shared set is the `build-linux` job of its pull request.
+- No V4L2 camera has been opened through the shared backend.
+- MikanTrack hotplug: no camera was unplugged and replugged while the app ran.
+- MikanTrack's release configuration, which builds without Tracy, has not been built.
+- The auto exposure turn-off was seen only on cameras that already had the control off.
 
 ## Open questions
 
