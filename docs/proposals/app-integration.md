@@ -1,11 +1,11 @@
 # Proposal: switch MikanXR and MikanTrack to MikanCommon
 
-Status: carried out, in review. Both applications have dropped their copies and compile these files from this repo, pinned at `491de05e`:
+Status: carried out. Both applications have dropped their copies and compile these files from this repo, pinned at `491de05e`:
 
 - MikanXR in [MikanXR/MikanXR#143](https://github.com/MikanXR/MikanXR/pull/143)
 - MikanTrack in [MikanXR/MikanTrack#32](https://github.com/MikanXR/MikanTrack/pull/32)
 
-Neither is on its `main` branch until its pull request merges. The sections below are the plan as written, corrected where the work went differently. [Still open](#still-open) lists what was not checked.
+Both are merged. The sections below are the plan as written, corrected where the work went differently. [Still open](#still-open) lists what was not checked.
 
 The merged files were built from MikanXR `039d1708` and MikanTrack `66271429`, then brought level with MikanXR `8b51de56`. MikanTrack had no changes to carry at that point. A change to a moved file in either application after those commits has to be carried into MikanCommon before that application switches.
 
@@ -153,7 +153,6 @@ MikanTrack, RelWithDebInfo:
 
 ## Still open
 
-- MikanXR on Linux: the first build of the V4L2 plugin and the unit tests from the shared set is the `build-linux` job of its pull request.
 - No V4L2 camera has been opened through the shared backend.
 - MikanTrack hotplug: no camera was unplugged and replugged while the app ran.
 - MikanTrack's release configuration, which builds without Tracy, has not been built.
