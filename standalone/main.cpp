@@ -3,9 +3,12 @@
 // needs no hardware, and --devices adds a pass over the cameras the
 // platform's capture backend enumerates on this machine.
 
+#include "AutomationProtocol.h"
+#include "AutomationSocket.h"
 #include "FrameTimer.h"
 #include "IUsbVideoDevice.h"
 #include "Logger.h"
+#include "LoopbackClient.h"
 #include "MathGLM.h"
 #include "MathUtility.h"
 #include "MikanProfiler.h"
@@ -19,9 +22,11 @@
 #include <cstdio>
 #include <cstring>
 #include <ctime>
+#include <functional>
 #include <iterator>
 #include <string>
 #include <thread>
+#include <vector>
 
 #if defined(_WIN32)
 #include "MikanWMFVideoDeviceManager.h"
@@ -191,6 +196,132 @@ void checkFrameTimer()
 	}
 }
 
+bool tokenizesTo(const std::string& line, const std::vector<std::string>& expected)
+{
+	std::vector<std::string> tokens;
+	std::string error;
+	return AutomationProtocol::tokenizeCommandLine(line, tokens, error) && tokens == expected;
+}
+
+void checkAutomationProtocol()
+{
+	using AutomationProtocol::frameReply;
+	using AutomationProtocol::remainderAfterTokens;
+
+	check(tokenizesTo("app info", {"app", "info"}) && tokenizesTo("  property   get\tx ", {"property", "get", "x"})
+			  && tokenizesTo("", {}),
+		  "a command line splits on runs of spaces and tabs");
+	check(tokenizesTo("app open \"C:\\Projects\\My Project.mikan\"", {"app", "open", "C:\\Projects\\My Project.mikan"})
+			  && tokenizesTo("set name \"\"", {"set", "name", ""}) && tokenizesTo("a\"b c\"d", {"ab cd"}),
+		  "a quoted span keeps its spaces and may be empty");
+	check(tokenizesTo("say \"a \\\"quoted\\\" word\"", {"say", "a \"quoted\" word"})
+			  && tokenizesTo("path \"a\\\\b\"", {"path", "a\\b"}),
+		  "an escape inside quotes gives a literal quote or backslash");
+
+	std::vector<std::string> tokens;
+	std::string error;
+	check(!AutomationProtocol::tokenizeCommandLine("app open \"C:\\unterminated", tokens, error) && !error.empty()
+			  && tokens.empty(),
+		  "an unterminated quote is a parse error with no tokens");
+
+	check(frameReply({}) == "0\r\n" && frameReply({"value"}) == "1\r\nvalue\r\n"
+			  && frameReply({"a", "b", "c"}) == "3\r\na\r\nb\r\nc\r\n",
+		  "a reply is its line count and then that many lines");
+	check(frameReply({"line1\nline2"}) == "2\r\nline1\r\nline2\r\n"
+			  && frameReply({"a\r\nb", "c"}) == "3\r\na\r\nb\r\nc\r\n"
+			  && frameReply({"trailing\n"}) == "2\r\ntrailing\r\n\r\n",
+		  "a reply entry holding newlines is counted as the lines it becomes");
+
+	check(remainderAfterTokens("script eval Sys 12 print(\"a b\")", 4) == "print(\"a b\")"
+			  && remainderAfterTokens("a  b   c d", 2) == "c d"
+			  && remainderAfterTokens("\"one token\" tail", 1) == "tail" && remainderAfterTokens("a b", 2) == ""
+			  && remainderAfterTokens("a b", 5) == "",
+		  "the text after a number of tokens comes back untokenized");
+}
+
+// Polls the server, which has no thread of its own, until the condition holds.
+// The two seconds are a ceiling for a busy machine: a pass returns at once.
+bool pollUntil(AutomationSocket& serverSocket, const std::function<bool()>& condition)
+{
+	const std::chrono::steady_clock::time_point deadline= std::chrono::steady_clock::now() + std::chrono::seconds(2);
+	while (std::chrono::steady_clock::now() < deadline)
+	{
+		serverSocket.poll();
+		if (condition())
+			return true;
+
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));
+	}
+
+	return false;
+}
+
+// The socket against a real client over the loopback interface, on a port the
+// OS picks so the check cannot collide with a running application
+void checkAutomationSocket()
+{
+	AutomationSocket serverSocket(0);
+	check(serverSocket.isListening() && serverSocket.getBoundPort() != 0,
+		  "a socket asked for port 0 listens on a port the OS picked");
+	if (!serverSocket.isListening())
+		return;
+
+	const uint16_t port= serverSocket.getBoundPort();
+	std::vector<std::string> receivedLines;
+	int connectCount= 0;
+	int disconnectCount= 0;
+	serverSocket.onLineReceived= [&receivedLines](const std::string& line) { receivedLines.push_back(line); };
+	serverSocket.onClientConnected= [&connectCount]() { ++connectCount; };
+	serverSocket.onClientDisconnected= [&disconnectCount]() { ++disconnectCount; };
+
+	{
+		LoopbackClient client(port);
+		check(client.isConnected(), "a client connects to the listening port");
+		check(pollUntil(serverSocket, [&serverSocket]() { return serverSocket.isClientConnected(); })
+				  && connectCount == 1 && serverSocket.getClientAddress() == "127.0.0.1",
+			  "the socket accepts the client and reports its address");
+
+		check(client.sendText("app info\r\nsecond")
+				  && pollUntil(serverSocket, [&receivedLines]() { return receivedLines.size() == 1; })
+				  && receivedLines[0] == "app info",
+			  "a line arrives without its terminator, and a partial line waits for its end");
+		check(client.sendText(" line\n")
+				  && pollUntil(serverSocket, [&receivedLines]() { return receivedLines.size() == 2; })
+				  && receivedLines[1] == "second line",
+			  "a line sent in two pieces arrives as one");
+
+		const std::string reply= AutomationProtocol::frameReply({"stage MainMenu"});
+		std::string clientText;
+		check(serverSocket.sendText(reply)
+				  && pollUntil(serverSocket, [&client, &clientText, &reply]()
+							   { return !client.receiveAvailable(clientText) || clientText.size() >= reply.size(); })
+				  && clientText == reply,
+			  "a framed reply reaches the client");
+
+		client.close();
+		check(pollUntil(serverSocket, [&serverSocket]() { return !serverSocket.isClientConnected(); })
+				  && disconnectCount == 1 && serverSocket.getClientAddress().empty(),
+			  "the socket notices the client closing");
+	}
+
+	{
+		LoopbackClient client(port);
+		check(client.isConnected()
+				  && pollUntil(serverSocket, [&serverSocket]() { return serverSocket.isClientConnected(); })
+				  && connectCount == 2,
+			  "the socket accepts a second client after the first");
+
+		serverSocket.disconnectClient("check");
+		std::string clientText;
+		check(!serverSocket.isClientConnected() && disconnectCount == 2
+				  && pollUntil(serverSocket, [&client, &clientText]() { return !client.receiveAvailable(clientText); }),
+			  "a client the socket drops sees its connection close");
+	}
+
+	serverSocket.close();
+	check(!serverSocket.isListening() && serverSocket.getBoundPort() == 0, "a closed socket holds no port");
+}
+
 void listDevicesOfManager()
 {
 	PlatformVideoDeviceManager deviceManager;
@@ -250,6 +381,8 @@ int main(int argc, char** argv)
 	checkMath();
 	checkProfiler();
 	checkFrameTimer();
+	checkAutomationProtocol();
+	checkAutomationSocket();
 	if (bListDevices)
 		listDevices();
 

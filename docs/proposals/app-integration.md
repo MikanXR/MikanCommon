@@ -115,7 +115,7 @@ What MikanCommon supplies on Linux:
 
 - The `V4L2VIDEO` set, the counterpart of `WMFVIDEO` behind the same `IUsbVideoDevice` and `IUsbVideoDeviceManager` interfaces. `VideoCaptureSystem` subclasses the WMF manager by name today, and would pick the manager per platform. The set needs libjpeg.
 
-- The POSIX branches of `PathUtils`, `StringUtils`, `OSUtils`, `ThreadUtils` and `Logger`, which MikanXR already runs on Linux.
+- The POSIX branches of `PathUtils`, `StringUtils`, `OSUtils`, `ThreadUtils`, `Logger` and `AutomationSocket`, which MikanXR already runs on Linux.
 
 - `MikanProfiler.h`. This repo's CI compiles it with the Tracy client on Linux, under gcc and under clang with libc++, in the automatic lifetime MikanTrack uses.
 
@@ -123,7 +123,7 @@ What it does not supply:
 
 - USB vendor and product ids for a V4L2 device. See the open questions.
 
-- Sockets. MikanTrack's `UdpSocket` already carries POSIX branches. `AutomationSocket` is in the later slices.
+- A UDP socket. MikanTrack's `UdpSocket` already carries POSIX branches.
 
 MikanTrack's export stubs define the macros empty, which is correct for an executable on Linux as it is on Windows.
 
@@ -203,6 +203,25 @@ MikanTrack:
 
 Each switch compared the main loop's frame time in a Tracy capture before and after, since the timer is the loop's frame cap. MikanXR's median frame time sat at the 11 ms cap in both captures. MikanTrack's loop is held by the 60 Hz buffer swap on the machine that was used, so its captures show the loop unchanged at 16.7 ms and not the cap at work. The standalone check covers the timer itself.
 
+## Automation slice
+
+`AutomationProtocol` and `AutomationSocket` join the `APP` set. The protocol files were the same code. The socket is MikanXR's, which has the POSIX branch, the bind scope, the channel name on its log lines and the client's address, plus two things from MikanTrack:
+
+- port 0 binds an ephemeral port, read back with `getBoundPort`
+- on Windows the socket starts and stops Winsock for itself, so it no longer counts on another library having done so
+
+MikanXR:
+
+- delete `AutomationSocket` from `src/Editor/Interprocess` and `AutomationProtocol` from `src/Editor/Server`
+- the unity skip names `MIKAN_COMMON_APP_NO_UNITY_SOURCES`
+
+MikanTrack:
+
+- delete `AutomationSocket` and `AutomationProtocol` from `src/Automation`, which keeps `AutomationServer`
+- its log lines gain the `Automation:` label and the client's address
+
+Neither application edits a caller: the constructor's added parameters are defaulted, and the default scope is loopback.
+
 ## Still open
 
 - No V4L2 camera has been opened through the shared backend.
@@ -221,11 +240,14 @@ Each switch compared the main loop's frame time in a Tracy capture before and af
 
 Each needs the same file-by-file merge before it moves:
 
-- Automation: `AutomationProtocol` (identical), `AutomationSocket`, `tools/automate.py`. MikanXR's `AutomationSocket` has POSIX sockets, a bind scope and a channel name. MikanTrack's is Winsock only and has the ephemeral port with `getBoundPort`. The merge keeps both. MikanXR keeps these files in its editor, so the `APP` set is their likely home.
 - OpenCV glue: `OpenCVFwd.h`, `MathOpenCV` (identical), and `MathTypeConversion`. MikanXR's copy of the last also converts its VR device pose types, which need splitting out before it moves.
 - Calibration pattern finders, `CameraMath` and `MonoLensDistortionCalibrator`, which have diverged by a hundred lines or more each and need reconciling first
 
 Not planned to move:
+
+- `tools/automate.py` stays in each application. The two copies differ only in the application's name, its port and its launch hint, and a shared copy would sit in the fetched tree under `build/_deps`, where a tool cannot count on finding it before the first configure.
+
+- Each application's `AutomationServer`, which holds its own command namespaces.
 
 - `CrashHandler` stays in MikanXR. It writes minidumps through dbghelp on Windows and Breakpad on Linux. MikanTrack has no crash handler, so moving it would add a Breakpad dependency with no second consumer.
 

@@ -9,6 +9,8 @@
 #   MIKAN_COMMON_<SET>_HEADERS       its headers
 #   MIKAN_COMMON_<SET>_SOURCES       its headers and sources, for add_library/add_executable
 #
+# MIKAN_COMMON_APP_NO_UNITY_SOURCES names the APP sources a unity build compiles on
+# their own.
 # MIKAN_COMMON_WMFVIDEO_LIBS names the system libraries the WMF backend links.
 # MIKAN_COMMON_V4L2VIDEO_LIBS names the imported target the V4L2 backend links.
 #
@@ -24,8 +26,11 @@
 #              MIKAN_TRACY the profiler macros are empty and need nothing.
 #   MATH       MikanMathExport.h and GLM on the include path, and GLM_ENABLE_EXPERIMENTAL
 #              defined where the consumer's GLM requires it for the gtx headers
-#   APP        nothing. It compiles into the application itself, an executable or
-#              the library that holds its main loop, and exports nothing.
+#   APP        the COREAPP include folder, and on Windows ws2_32, which MSVC links
+#              from a pragma in the source. A unity build sets
+#              SKIP_UNITY_BUILD_INCLUSION on MIKAN_COMMON_APP_NO_UNITY_SOURCES. The
+#              set compiles into the application itself, an executable or the
+#              library that holds its main loop, and exports nothing.
 #   WMFVIDEO   the UTILITY, COREAPP and VIDEO include folders
 #   V4L2VIDEO  find_package(JPEG REQUIRED) before it links MIKAN_COMMON_V4L2VIDEO_LIBS,
 #              plus the COREAPP and VIDEO include folders
@@ -74,10 +79,18 @@ set(MIKAN_COMMON_MATH_SOURCES
 # -- App (the application layer) ---------------------------------------------
 set(MIKAN_COMMON_APP_INCLUDE_DIR "${MIKAN_COMMON_ROOT_DIR}/src/App")
 set(MIKAN_COMMON_APP_HEADERS
+	"${MIKAN_COMMON_APP_INCLUDE_DIR}/AutomationProtocol.h"
+	"${MIKAN_COMMON_APP_INCLUDE_DIR}/AutomationSocket.h"
 	"${MIKAN_COMMON_APP_INCLUDE_DIR}/FrameTimer.h")
 set(MIKAN_COMMON_APP_SOURCES
 	${MIKAN_COMMON_APP_HEADERS}
+	"${MIKAN_COMMON_APP_INCLUDE_DIR}/AutomationProtocol.cpp"
+	"${MIKAN_COMMON_APP_INCLUDE_DIR}/AutomationSocket.cpp"
 	"${MIKAN_COMMON_APP_INCLUDE_DIR}/FrameTimer.cpp")
+# The socket includes the platform socket headers, which on Windows must come
+# before any windows.h a unity file has already pulled in
+set(MIKAN_COMMON_APP_NO_UNITY_SOURCES
+	"${MIKAN_COMMON_APP_INCLUDE_DIR}/AutomationSocket.cpp")
 
 # -- Video (device interfaces, headers only) ----------------------------------
 set(MIKAN_COMMON_VIDEO_INCLUDE_DIR "${MIKAN_COMMON_ROOT_DIR}/src/Video")
