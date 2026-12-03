@@ -64,6 +64,13 @@ file(GLOB MIKAN_COMMON_STANDALONE_SRC
 	"${MIKAN_COMMON_STANDALONE_DIR}/*.h"
 	"${MIKAN_COMMON_STANDALONE_DIR}/*.cpp")
 
+# The socket sources include the platform socket headers themselves, so they
+# stay out of the unity file
+set_source_files_properties(
+	${MIKAN_COMMON_APP_NO_UNITY_SOURCES}
+	"${MIKAN_COMMON_STANDALONE_DIR}/LoopbackClient.cpp"
+	PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
+
 # Every set this platform uses compiled straight into one executable, so each
 # symbol a set references has to resolve at link time
 function(mikan_common_add_standalone target)

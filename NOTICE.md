@@ -12,6 +12,8 @@ The `MATH` set took `MathUtility`, `MathGLM` and `Transform.h` from MikanXR at `
 
 `FrameTimer` in the `APP` set is MikanXR's at `496106b0`, unchanged. MikanTrack's copy was the same file.
 
+`AutomationProtocol` and `AutomationSocket` in the `APP` set are MikanXR's at `28888e34`. From MikanTrack at `28dab07` the socket took the ephemeral port with `getBoundPort`, and starting and stopping Winsock for itself.
+
 ## Adapted third-party code
 
 - `src/WMFVideo/WMFDeviceList.cpp`: device enumeration adapted from Evgeny Pereguda's CodeProject article "Capturing Video from Web-camera on Windows 7 and 8 by using Media Foundation" (https://www.codeproject.com/Tips/559437/Capturing-Video-from-Web-camera-on-Windows-and-by). The file header names it.
