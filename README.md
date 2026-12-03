@@ -9,7 +9,7 @@ MikanCommon builds no library. MikanXR compiles these files into `MikanUtility.d
 | Set | Folder | Contents |
 |---|---|---|
 | `UTILITY` | `src/Utility` | `OSUtils`, `PathUtils`, `StringUtils`, `UsbDeviceIds`, `MemoryUtils.h` |
-| `COREAPP` | `src/CoreApp` | `Logger`, `ThreadUtils`, `WorkerThread` |
+| `COREAPP` | `src/CoreApp` | `Logger`, `ThreadUtils`, `WorkerThread`, `MikanProfiler.h` |
 | `MATH` | `src/Math` | `MathUtility`, `MathGLM`, `Transform.h`: scalar helpers, GLM vector, quaternion and matrix helpers, and the `GlmTransform` class |
 | `VIDEO` | `src/Video` | The video device interfaces: `IVideoDevice.h`, `IUsbVideoDevice.h`, `IUsbVideoDeviceManager.h` |
 | `WMFVIDEO` | `src/WMFVideo` | The Windows Media Foundation capture backend: device enumeration, hotplug, the source reader callback, the vendor decoder workarounds |
@@ -47,7 +47,7 @@ The pin is a full commit SHA, never a branch, so a build is reproducible and an 
 
 - GLM on the include path, for the `MATH` set. The set compiles against the GLM commit each application pins. A consumer whose GLM requires `GLM_ENABLE_EXPERIMENTAL` for the `gtx` headers defines it on the target.
 
-- `MikanProfiler.h`, defining `MIKAN_PROFILE_SCOPE(name)`, for the `WMFVIDEO` set. An application with no profiler defines it empty.
+- For profiler zones, the definition `MIKAN_TRACY`, the `public` folder of Tracy v0.15.0 on the include path, and the Tracy client linked or compiled in. `MikanProfiler.h` in the `COREAPP` set wraps Tracy in the `MIKAN_PROFILE_*` macros. A target without `MIKAN_TRACY` gets empty macros and needs nothing of Tracy. The macros follow the lifetime the client was built for: `MIKAN_PROFILE_STARTUP` and `MIKAN_PROFILE_SHUTDOWN` start and stop a client built with `TRACY_MANUAL_LIFETIME` and `TRACY_DELAYED_INIT`, and are empty for one that runs for the life of the process.
 
 - The compile definitions `MIKAN_PROJECTS_FOLDER_NAME` and `MIKAN_FONT_FOLDER_NAME`, as quoted strings, on the target that compiles `PathUtils.cpp`. They name the folder under Documents that holds the application's projects and the folder under `resources` that holds its fonts. The file fails to compile without them.
 
@@ -71,10 +71,10 @@ The override is a cache entry, so the build directory keeps it until it is clear
 
 The standalone build compiles and links every set the platform uses twice, once the way each consumer does:
 
-- `MikanCommonStandaloneUnity`: a unity build against MikanXR's GLM commit, with the full `windows.h` on Windows, as MikanXR compiles
-- `MikanCommonStandaloneLean`: one translation unit per file against MikanTrack's GLM commit, with `WIN32_LEAN_AND_MEAN` on Windows, as MikanTrack compiles
+- `MikanCommonStandaloneUnity`: a unity build against MikanXR's GLM commit, with a Tracy client the program starts and stops and the full `windows.h` on Windows, as MikanXR compiles
+- `MikanCommonStandaloneLean`: one translation unit per file against MikanTrack's GLM commit, with a Tracy client that runs for the life of the process and `WIN32_LEAN_AND_MEAN` on Windows, as MikanTrack compiles
 
-The configure step fetches both GLM commits as headers. When an application moves its GLM pin, the matching commit in `CMakeLists.txt` moves with it.
+The configure step fetches both GLM commits as headers, and Tracy's sources, whose client is compiled into each executable. When an application moves its GLM or Tracy pin, the matching commit in `CMakeLists.txt` moves with it.
 
 On Windows, with Visual Studio:
 

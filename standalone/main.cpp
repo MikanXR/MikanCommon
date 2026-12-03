@@ -7,6 +7,7 @@
 #include "Logger.h"
 #include "MathGLM.h"
 #include "MathUtility.h"
+#include "MikanProfiler.h"
 #include "OSUtils.h"
 #include "PathUtils.h"
 #include "StringUtils.h"
@@ -128,6 +129,32 @@ void checkMath()
 		  "the shortest arc between opposite directions is a half turn");
 }
 
+// Every profiler macro, against a real profiler client. Nothing is recorded,
+// since no viewer is connected: what this proves is that each macro compiles
+// and runs in the lifetime mode this executable's client was built for.
+void checkProfiler()
+{
+	MIKAN_PROFILE_STARTUP();
+
+	// The zones close with this scope, before the profiler stops
+	{
+		MIKAN_PROFILE_THREAD("Standalone checks");
+		MIKAN_PROFILE_FUNCTION();
+		MIKAN_PROFILE_SCOPE("Profiler check");
+
+		const char zoneText[]= "zone text";
+		MIKAN_PROFILE_SCOPE_TEXT("Profiler text check", zoneText, sizeof(zoneText) - 1);
+
+		MIKAN_PROFILE_PLOT("Profiler check value", 1.0);
+		MIKAN_PROFILE_FRAME();
+		MIKAN_PROFILE_FRAME_NAMED("Profiler check frame");
+
+		check(!MIKAN_PROFILE_IS_CONNECTED(), "no profiler viewer is connected to a check run");
+	}
+
+	MIKAN_PROFILE_SHUTDOWN();
+}
+
 void listDevicesOfManager()
 {
 	PlatformVideoDeviceManager deviceManager;
@@ -185,6 +212,7 @@ int main(int argc, char** argv)
 	checkStringUtils();
 	checkOSUtils();
 	checkMath();
+	checkProfiler();
 	if (bListDevices)
 		listDevices();
 
