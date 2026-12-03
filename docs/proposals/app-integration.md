@@ -1,11 +1,12 @@
 # Proposal: switch MikanXR and MikanTrack to MikanCommon
 
-Status: carried out. Both applications have dropped their copies and compile these files from this repo, pinned at `491de05e`:
+Status: carried out. Both applications have dropped their copies and compile these files from this repo, pinned at `294d37bd`. Each slice moved the pin in both:
 
-- MikanXR in [MikanXR/MikanXR#143](https://github.com/MikanXR/MikanXR/pull/143)
-- MikanTrack in [MikanXR/MikanTrack#32](https://github.com/MikanXR/MikanTrack/pull/32)
+- the first switch, at `491de05e`: [MikanXR/MikanXR#143](https://github.com/MikanXR/MikanXR/pull/143) and [MikanXR/MikanTrack#32](https://github.com/MikanXR/MikanTrack/pull/32)
+- the [math slice](#math-slice), at `1d709f03`: [MikanXR/MikanXR#149](https://github.com/MikanXR/MikanXR/pull/149) and [MikanXR/MikanTrack#34](https://github.com/MikanXR/MikanTrack/pull/34)
+- the [profiler slice](#profiler-slice), at `294d37bd`: [MikanXR/MikanXR#152](https://github.com/MikanXR/MikanXR/pull/152) and [MikanXR/MikanTrack#35](https://github.com/MikanXR/MikanTrack/pull/35)
 
-Both are merged. The sections below are the plan as written, corrected where the work went differently. [Still open](#still-open) lists what was not checked.
+All six are merged. The sections below are the plan as written, corrected where the work went differently. [Still open](#still-open) lists what was not checked.
 
 The merged files were built from MikanXR `039d1708` and MikanTrack `66271429`, then brought level with MikanXR `8b51de56`. MikanTrack had no changes to carry at that point. A change to a moved file in either application after those commits has to be carried into MikanCommon before that application switches.
 
@@ -23,7 +24,7 @@ MikanXR's versions were the base of the merge, so MikanXR changes little and Mik
 
 - `MikanUtility.dll` gains one export, `parseUsbDeviceIds`. The client SDK's DLL set and names do not change.
 
-- `WMFVideoFrameProcessor::OnReadSample` opens a `MIKAN_PROFILE_SCOPE` zone, which MikanXR defines empty.
+- `WMFVideoFrameProcessor::OnReadSample` opens a `MIKAN_PROFILE_SCOPE` zone, `Camera sample`. MikanXR defined the macro empty at the first switch, and the zone records through Tracy since the [profiler slice](#profiler-slice).
 
 ### MikanTrack
 
@@ -115,11 +116,11 @@ What MikanCommon supplies on Linux:
 
 - The POSIX branches of `PathUtils`, `StringUtils`, `OSUtils`, `ThreadUtils` and `Logger`, which MikanXR already runs on Linux.
 
+- `MikanProfiler.h`. This repo's CI compiles it with the Tracy client on Linux, under gcc and under clang with libc++, in the automatic lifetime MikanTrack uses.
+
 What it does not supply:
 
 - USB vendor and product ids for a V4L2 device. See the open questions.
-
-- A profiler mapping. `MikanProfiler.h` stays MikanTrack's own on every platform.
 
 - Sockets. MikanTrack's `UdpSocket` already carries POSIX branches. `AutomationSocket` is in the later slices.
 
@@ -178,10 +179,10 @@ MikanXR:
 MikanTrack:
 
 - the compile definition `MIKANTRACK_TRACY` becomes `MIKAN_TRACY`. The CMake option keeps its name.
-- delete `src/Utility/Profiler.h` and `src/Utility/MikanProfiler.h`, and include `MikanProfiler.h` where `Profiler.h` was included
+- delete `src/Utility/Profiler.h` and `src/Utility/MikanProfiler.h`, and include `MikanProfiler.h` in the 22 files that included `Profiler.h`
 - `src/Render/ProfilerGpu.h` tests `MIKAN_TRACY`
 
-A missed rename in MikanTrack compiles and records nothing, so its switch is checked against a Tracy capture and not against the build.
+A missed rename in MikanTrack compiles and records nothing, so each switch was checked against a Tracy capture and not against the build alone. A capture from each application on Windows holds its CPU zones, its GPU zones and the capture backend's `Camera sample`. MikanTrack also configures and builds with its Tracy option off, where every macro is empty.
 
 The GPU zone headers stay in each application. MikanXR's is tied to its renderer and to the one GL context that owns its timer queries, and MikanTrack's to glew.
 
@@ -189,12 +190,11 @@ The GPU zone headers stay in each application. MikanXR's is tied to its renderer
 
 - No V4L2 camera has been opened through the shared backend.
 - MikanTrack hotplug: no camera was unplugged and replugged while the app ran.
-- MikanTrack's release configuration, which builds without Tracy, has not been built.
+- MikanTrack's release configuration under Visual Studio 2026 has not been built. A configure with Tracy off builds under Visual Studio 2022.
+- No Tracy capture has been taken from a Linux build of either application. MikanXR's Linux CI builds with Tracy off.
 - The auto exposure turn-off was seen only on cameras that already had the control off.
 
 ## Open questions
-
-- Whether MikanXR's `MikanProfiler.h` should map onto easy_profiler. The WMF plugin links no profiler today, so the empty macro loses nothing. Mapping it means the plugin links easy_profiler.
 
 - How MikanTrack reads USB vendor and product ids on Linux. `WebcamIntrinsicsTable` keys on them through `parseUsbDeviceIds`, which reads the Windows symbolic link form. A V4L2 device path does not carry the ids. They are in sysfs beside the video node, so a Linux lookup would sit next to `parseUsbDeviceIds` or in the V4L2 device list.
 
