@@ -1,12 +1,13 @@
 # Proposal: switch MikanXR and MikanTrack to MikanCommon
 
-Status: carried out. Both applications have dropped their copies and compile these files from this repo, pinned at `294d37bd`. Each slice moved the pin in both:
+Status: carried out. Both applications have dropped their copies and compile these files from this repo, pinned at `319975ec`. Each slice moved the pin in both:
 
 - the first switch, at `491de05e`: [MikanXR/MikanXR#143](https://github.com/MikanXR/MikanXR/pull/143) and [MikanXR/MikanTrack#32](https://github.com/MikanXR/MikanTrack/pull/32)
 - the [math slice](#math-slice), at `1d709f03`: [MikanXR/MikanXR#149](https://github.com/MikanXR/MikanXR/pull/149) and [MikanXR/MikanTrack#34](https://github.com/MikanXR/MikanTrack/pull/34)
 - the [profiler slice](#profiler-slice), at `294d37bd`: [MikanXR/MikanXR#152](https://github.com/MikanXR/MikanXR/pull/152) and [MikanXR/MikanTrack#35](https://github.com/MikanXR/MikanTrack/pull/35)
+- the [FrameTimer slice](#frametimer-slice), at `319975ec`: [MikanXR/MikanXR#153](https://github.com/MikanXR/MikanXR/pull/153) and [MikanXR/MikanTrack#36](https://github.com/MikanXR/MikanTrack/pull/36)
 
-All six are merged. The sections below are the plan as written, corrected where the work went differently. [Still open](#still-open) lists what was not checked.
+All eight are merged. The sections below are the plan as written, corrected where the work went differently. [Still open](#still-open) lists what was not checked.
 
 The merged files were built from MikanXR `039d1708` and MikanTrack `66271429`, then brought level with MikanXR `8b51de56`. MikanTrack had no changes to carry at that point. A change to a moved file in either application after those commits has to be carried into MikanCommon before that application switches.
 
@@ -200,7 +201,7 @@ MikanTrack:
 - add `MIKAN_COMMON_APP_SOURCES` and `MIKAN_COMMON_APP_INCLUDE_DIR` to `CMakeLists.txt`
 - delete `FrameTimer` from `src/App`
 
-Each switch compares the main loop's frame time in a Tracy capture before and after, since the timer is the loop's frame cap.
+Each switch compared the main loop's frame time in a Tracy capture before and after, since the timer is the loop's frame cap. MikanXR's median frame time sat at the 11 ms cap in both captures. MikanTrack's loop is held by the 60 Hz buffer swap on the machine that was used, so its captures show the loop unchanged at 16.7 ms and not the cap at work. The standalone check covers the timer itself.
 
 ## Still open
 
