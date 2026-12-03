@@ -227,6 +227,27 @@ Each switch drove the running application through its own `tools/automate.py`, i
 
 Deleting sources from a unity build moves the batch boundaries. In MikanXR that left two headers without the `<atomic>` an earlier file in their old batch had included for them, which gcc rejected and MSVC did not. Both headers now include it themselves.
 
+## OpenCV glue slice
+
+A new `OPENCV` set holds `OpenCVFwd.h`, `MathOpenCV` and `MathTypeConversion`. The first two were the same file in both applications. `MathTypeConversion` differed only by MikanXR's three VR device pose converters, which stay in MikanXR in a file of their own.
+
+`MathTypeConversion` names the Mikan math types, which each application defines for itself: MikanXR's are its client API types and MikanTrack's are plain structs. The set takes them from the application's include path, as the other sets take their export headers. The matrix types are read through a cast to a column-major array, so the shared file asserts their size at compile time, and their storage order is a stated part of the contract.
+
+It is the first set that links OpenCV. The standalone build takes an OpenCV from `OpenCV_DIR`, and CI builds 4.10.0's core module from source for each job, so the libc++ job links an OpenCV built on libc++.
+
+MikanXR:
+
+- `src/Editor/CMakeLists.txt` appends `MIKAN_COMMON_OPENCV_SOURCES` to the editor's sources and `MIKAN_COMMON_OPENCV_INCLUDE_DIR` to its include directories
+- delete `OpenCVFwd.h` and `MathOpenCV` from `src/Editor/OpenCV`, and `MathTypeConversion` from `src/Editor/Math`
+- the VR device pose converters move to `src/Editor/Math/VRDeviceTypeConversion`, and their callers include it
+
+MikanTrack:
+
+- add `MIKAN_COMMON_OPENCV_SOURCES` and `MIKAN_COMMON_OPENCV_INCLUDE_DIR` to `CMakeLists.txt`
+- delete `OpenCVFwd.h` and `MathOpenCV` from `src/Calibration`, and `MathTypeConversion` from `src/Math`, which keeps the Mikan type headers
+
+The converters moved as they were. Two oddities are left alone: `OpenCVFwd.h` declares `Rvecd` as a float matrix, which nothing uses, and one overload named `MikanMatrix4x3d_to_cv_mat34d` converts the other way.
+
 ## Still open
 
 - No V4L2 camera has been opened through the shared backend.
@@ -244,9 +265,8 @@ Deleting sources from a unity build moves the batch boundaries. In MikanXR that 
 
 ## Later slices
 
-Each needs the same file-by-file merge before it moves:
+One slice is left, and it needs the same file-by-file merge before it moves:
 
-- OpenCV glue: `OpenCVFwd.h`, `MathOpenCV` (identical), and `MathTypeConversion`. MikanXR's copy of the last also converts its VR device pose types, which need splitting out before it moves.
 - Calibration pattern finders, `CameraMath` and `MonoLensDistortionCalibrator`, which have diverged by a hundred lines or more each and need reconciling first
 
 Not planned to move:

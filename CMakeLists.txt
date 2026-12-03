@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.21)
+cmake_minimum_required(VERSION 3.22)
 
 project(MikanCommon LANGUAGES CXX)
 
@@ -59,6 +59,14 @@ else()
 		SKIP_UNITY_BUILD_INCLUSION ON COMPILE_OPTIONS "-w")
 endif()
 
+# The OPENCV set links OpenCV's core module. Both consumers use 4.10.0, and
+# this build takes whichever OpenCV the OpenCV_DIR cache entry names: a
+# consumer's prebuilt pack, or a source build of the core module alone.
+find_package(OpenCV REQUIRED)
+if(OpenCV_VERSION VERSION_LESS 4.7)
+	message(FATAL_ERROR "The OPENCV set needs OpenCV 4.7 or later, found ${OpenCV_VERSION}")
+endif()
+
 set(MIKAN_COMMON_STANDALONE_DIR "${CMAKE_CURRENT_LIST_DIR}/standalone")
 file(GLOB MIKAN_COMMON_STANDALONE_SRC
 	"${MIKAN_COMMON_STANDALONE_DIR}/*.h"
@@ -80,6 +88,7 @@ function(mikan_common_add_standalone target)
 		${MIKAN_COMMON_COREAPP_SOURCES}
 		${MIKAN_COMMON_MATH_SOURCES}
 		${MIKAN_COMMON_APP_SOURCES}
+		${MIKAN_COMMON_OPENCV_SOURCES}
 		${MIKAN_COMMON_VIDEO_SOURCES}
 		${MIKAN_COMMON_TRACY_CLIENT_SRC})
 	target_include_directories(${target} PRIVATE
@@ -88,8 +97,10 @@ function(mikan_common_add_standalone target)
 		${MIKAN_COMMON_COREAPP_INCLUDE_DIR}
 		${MIKAN_COMMON_MATH_INCLUDE_DIR}
 		${MIKAN_COMMON_APP_INCLUDE_DIR}
+		${MIKAN_COMMON_OPENCV_INCLUDE_DIR}
 		${MIKAN_COMMON_VIDEO_INCLUDE_DIR})
-	target_include_directories(${target} SYSTEM PRIVATE "${tracy_SOURCE_DIR}/public")
+	target_include_directories(${target} SYSTEM PRIVATE "${tracy_SOURCE_DIR}/public" ${OpenCV_INCLUDE_DIRS})
+	target_link_libraries(${target} PRIVATE ${OpenCV_LIBS})
 	target_compile_definitions(${target} PRIVATE
 		MIKAN_PROJECTS_FOLDER_NAME="MikanCommon"
 		MIKAN_FONT_FOLDER_NAME="font"
@@ -141,6 +152,20 @@ endif()
 enable_testing()
 add_test(NAME StandaloneUnity COMMAND MikanCommonStandaloneUnity)
 add_test(NAME StandaloneLean COMMAND MikanCommonStandaloneLean)
+# A prebuilt OpenCV pack on Windows is a DLL beside its import library, which
+# the checks have to find when they run
+if(WIN32 AND OpenCV_SHARED)
+	foreach(opencv_lib ${OpenCV_LIBS})
+		if(TARGET ${opencv_lib})
+			get_target_property(opencv_dll ${opencv_lib} IMPORTED_LOCATION_RELEASE)
+			if(opencv_dll)
+				get_filename_component(opencv_dll_dir "${opencv_dll}" DIRECTORY)
+				set_property(TEST StandaloneUnity StandaloneLean APPEND PROPERTY
+					ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${opencv_dll_dir}")
+			endif()
+		endif()
+	endforeach()
+endif()
 
 # The same script the CI format job runs
 add_custom_target(FormatCheck

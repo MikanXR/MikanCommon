@@ -4,7 +4,7 @@
 # builds no library of its own: each application compiles these files into its
 # own targets, with its own export headers and definitions.
 #
-# Per set <SET> in UTILITY, COREAPP, MATH, APP, VIDEO, WMFVIDEO, V4L2VIDEO:
+# Per set <SET> in UTILITY, COREAPP, MATH, APP, OPENCV, VIDEO, WMFVIDEO, V4L2VIDEO:
 #   MIKAN_COMMON_<SET>_INCLUDE_DIR   the folder its headers are included from
 #   MIKAN_COMMON_<SET>_HEADERS       its headers
 #   MIKAN_COMMON_<SET>_SOURCES       its headers and sources, for add_library/add_executable
@@ -31,6 +31,14 @@
 #              SKIP_UNITY_BUILD_INCLUSION on MIKAN_COMMON_APP_NO_UNITY_SOURCES. The
 #              set compiles into the application itself, an executable or the
 #              library that holds its main loop, and exports nothing.
+#   OPENCV     OpenCV 4.7 or later on the include path with its core module linked,
+#              GLM and the MATH include folder, and the application's own
+#              MikanMathTypes.h, MikanVideoSourceTypes.h and MikanCameraTypes.h on
+#              the include path. Those define the Mikan types the converters name:
+#              the vector, quaternion, rotator, transform and distortion types by
+#              their fields, and the matrix types as column-major arrays of their
+#              component type. Like APP, the set compiles into the application
+#              itself and exports nothing.
 #   WMFVIDEO   the UTILITY, COREAPP and VIDEO include folders
 #   V4L2VIDEO  find_package(JPEG REQUIRED) before it links MIKAN_COMMON_V4L2VIDEO_LIBS,
 #              plus the COREAPP and VIDEO include folders
@@ -91,6 +99,17 @@ set(MIKAN_COMMON_APP_SOURCES
 # before any windows.h a unity file has already pulled in
 set(MIKAN_COMMON_APP_NO_UNITY_SOURCES
 	"${MIKAN_COMMON_APP_INCLUDE_DIR}/AutomationSocket.cpp")
+
+# -- OpenCV (forward declarations, averages and type converters) ---------------
+set(MIKAN_COMMON_OPENCV_INCLUDE_DIR "${MIKAN_COMMON_ROOT_DIR}/src/OpenCV")
+set(MIKAN_COMMON_OPENCV_HEADERS
+	"${MIKAN_COMMON_OPENCV_INCLUDE_DIR}/MathOpenCV.h"
+	"${MIKAN_COMMON_OPENCV_INCLUDE_DIR}/MathTypeConversion.h"
+	"${MIKAN_COMMON_OPENCV_INCLUDE_DIR}/OpenCVFwd.h")
+set(MIKAN_COMMON_OPENCV_SOURCES
+	${MIKAN_COMMON_OPENCV_HEADERS}
+	"${MIKAN_COMMON_OPENCV_INCLUDE_DIR}/MathOpenCV.cpp"
+	"${MIKAN_COMMON_OPENCV_INCLUDE_DIR}/MathTypeConversion.cpp")
 
 # -- Video (device interfaces, headers only) ----------------------------------
 set(MIKAN_COMMON_VIDEO_INCLUDE_DIR "${MIKAN_COMMON_ROOT_DIR}/src/Video")

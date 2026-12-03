@@ -14,6 +14,8 @@ The `MATH` set took `MathUtility`, `MathGLM` and `Transform.h` from MikanXR at `
 
 `AutomationProtocol` and `AutomationSocket` in the `APP` set are MikanXR's at `28888e34`. From MikanTrack at `28dab07` the socket took the ephemeral port with `getBoundPort`, and starting and stopping Winsock for itself.
 
+The `OPENCV` set is MikanXR's `OpenCVFwd.h`, `MathOpenCV` and `MathTypeConversion` at `14d4e453`. MikanTrack's copies at `973d936` were the same, apart from three converters for MikanXR's VR device pose types, which stay in MikanXR.
+
 ## Adapted third-party code
 
 - `src/WMFVideo/WMFDeviceList.cpp`: device enumeration adapted from Evgeny Pereguda's CodeProject article "Capturing Video from Web-camera on Windows 7 and 8 by using Media Foundation" (https://www.codeproject.com/Tips/559437/Capturing-Video-from-Web-camera-on-Windows-and-by). The file header names it.
