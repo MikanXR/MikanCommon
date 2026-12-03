@@ -4,7 +4,7 @@
 # builds no library of its own: each application compiles these files into its
 # own targets, with its own export headers and definitions.
 #
-# Per set <SET> in UTILITY, COREAPP, MATH, VIDEO, WMFVIDEO, V4L2VIDEO:
+# Per set <SET> in UTILITY, COREAPP, MATH, APP, VIDEO, WMFVIDEO, V4L2VIDEO:
 #   MIKAN_COMMON_<SET>_INCLUDE_DIR   the folder its headers are included from
 #   MIKAN_COMMON_<SET>_HEADERS       its headers
 #   MIKAN_COMMON_<SET>_SOURCES       its headers and sources, for add_library/add_executable
@@ -24,6 +24,8 @@
 #              MIKAN_TRACY the profiler macros are empty and need nothing.
 #   MATH       MikanMathExport.h and GLM on the include path, and GLM_ENABLE_EXPERIMENTAL
 #              defined where the consumer's GLM requires it for the gtx headers
+#   APP        nothing. It compiles into the application itself, an executable or
+#              the library that holds its main loop, and exports nothing.
 #   WMFVIDEO   the UTILITY, COREAPP and VIDEO include folders
 #   V4L2VIDEO  find_package(JPEG REQUIRED) before it links MIKAN_COMMON_V4L2VIDEO_LIBS,
 #              plus the COREAPP and VIDEO include folders
@@ -68,6 +70,14 @@ set(MIKAN_COMMON_MATH_SOURCES
 	${MIKAN_COMMON_MATH_HEADERS}
 	"${MIKAN_COMMON_MATH_INCLUDE_DIR}/MathGLM.cpp"
 	"${MIKAN_COMMON_MATH_INCLUDE_DIR}/MathUtility.cpp")
+
+# -- App (the application layer) ---------------------------------------------
+set(MIKAN_COMMON_APP_INCLUDE_DIR "${MIKAN_COMMON_ROOT_DIR}/src/App")
+set(MIKAN_COMMON_APP_HEADERS
+	"${MIKAN_COMMON_APP_INCLUDE_DIR}/FrameTimer.h")
+set(MIKAN_COMMON_APP_SOURCES
+	${MIKAN_COMMON_APP_HEADERS}
+	"${MIKAN_COMMON_APP_INCLUDE_DIR}/FrameTimer.cpp")
 
 # -- Video (device interfaces, headers only) ----------------------------------
 set(MIKAN_COMMON_VIDEO_INCLUDE_DIR "${MIKAN_COMMON_ROOT_DIR}/src/Video")

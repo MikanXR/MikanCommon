@@ -2,7 +2,7 @@
 
 Source files shared by [MikanXR](https://github.com/MikanXR/MikanXR) and [MikanTrack](https://github.com/MikanXR/MikanTrack). Each application fetches this repo at a pinned commit and compiles the files into its own targets, so a fix lands once.
 
-MikanCommon builds no library. MikanXR compiles these files into `MikanUtility.dll`, `MikanCoreApp.dll` and its camera capture plugins. MikanTrack compiles them into its one executable. The files are the same, and the export headers and definitions around them belong to each application.
+MikanCommon builds no library. MikanXR compiles these files into `MikanUtility.dll`, `MikanCoreApp.dll`, `MikanMath.dll`, its editor and its camera capture plugins. MikanTrack compiles them into its one executable. The files are the same, and the export headers and definitions around them belong to each application.
 
 ## Source sets
 
@@ -11,6 +11,7 @@ MikanCommon builds no library. MikanXR compiles these files into `MikanUtility.d
 | `UTILITY` | `src/Utility` | `OSUtils`, `PathUtils`, `StringUtils`, `UsbDeviceIds`, `MemoryUtils.h` |
 | `COREAPP` | `src/CoreApp` | `Logger`, `ThreadUtils`, `WorkerThread`, `MikanProfiler.h` |
 | `MATH` | `src/Math` | `MathUtility`, `MathGLM`, `Transform.h`: scalar helpers, GLM vector, quaternion and matrix helpers, and the `GlmTransform` class |
+| `APP` | `src/App` | `FrameTimer`, the frame cap of an application's main loop |
 | `VIDEO` | `src/Video` | The video device interfaces: `IVideoDevice.h`, `IUsbVideoDevice.h`, `IUsbVideoDeviceManager.h` |
 | `WMFVIDEO` | `src/WMFVideo` | The Windows Media Foundation capture backend: device enumeration, hotplug, the source reader callback, the vendor decoder workarounds |
 | `V4L2VIDEO` | `src/V4L2Video` | The Linux V4L2 capture backend: device enumeration, hotplug, the capture stream, the Motion-JPEG decoder |
@@ -48,6 +49,8 @@ The pin is a full commit SHA, never a branch, so a build is reproducible and an 
 - GLM on the include path, for the `MATH` set. The set compiles against the GLM commit each application pins. A consumer whose GLM requires `GLM_ENABLE_EXPERIMENTAL` for the `gtx` headers defines it on the target.
 
 - For profiler zones, the definition `MIKAN_TRACY`, the `public` folder of Tracy v0.15.0 on the include path, and the Tracy client linked or compiled in. `MikanProfiler.h` in the `COREAPP` set wraps Tracy in the `MIKAN_PROFILE_*` macros. A target without `MIKAN_TRACY` gets empty macros and needs nothing of Tracy. The macros follow the lifetime the client was built for: `MIKAN_PROFILE_STARTUP` and `MIKAN_PROFILE_SHUTDOWN` start and stop a client built with `TRACY_MANUAL_LIFETIME` and `TRACY_DELAYED_INIT`, and are empty for one that runs for the life of the process.
+
+- Nothing for the `APP` set. It compiles into the application itself, an executable or the library that holds its main loop, and has no export macro.
 
 - The compile definitions `MIKAN_PROJECTS_FOLDER_NAME` and `MIKAN_FONT_FOLDER_NAME`, as quoted strings, on the target that compiles `PathUtils.cpp`. They name the folder under Documents that holds the application's projects and the folder under `resources` that holds its fonts. The file fails to compile without them.
 

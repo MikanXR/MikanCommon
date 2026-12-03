@@ -72,6 +72,7 @@ function(mikan_common_add_standalone target)
 		${MIKAN_COMMON_UTILITY_SOURCES}
 		${MIKAN_COMMON_COREAPP_SOURCES}
 		${MIKAN_COMMON_MATH_SOURCES}
+		${MIKAN_COMMON_APP_SOURCES}
 		${MIKAN_COMMON_VIDEO_SOURCES}
 		${MIKAN_COMMON_TRACY_CLIENT_SRC})
 	target_include_directories(${target} PRIVATE
@@ -79,6 +80,7 @@ function(mikan_common_add_standalone target)
 		${MIKAN_COMMON_UTILITY_INCLUDE_DIR}
 		${MIKAN_COMMON_COREAPP_INCLUDE_DIR}
 		${MIKAN_COMMON_MATH_INCLUDE_DIR}
+		${MIKAN_COMMON_APP_INCLUDE_DIR}
 		${MIKAN_COMMON_VIDEO_INCLUDE_DIR})
 	target_include_directories(${target} SYSTEM PRIVATE "${tracy_SOURCE_DIR}/public")
 	target_compile_definitions(${target} PRIVATE

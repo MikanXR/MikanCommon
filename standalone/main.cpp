@@ -3,6 +3,7 @@
 // needs no hardware, and --devices adds a pass over the cameras the
 // platform's capture backend enumerates on this machine.
 
+#include "FrameTimer.h"
 #include "IUsbVideoDevice.h"
 #include "Logger.h"
 #include "MathGLM.h"
@@ -14,11 +15,13 @@
 #include "Transform.h"
 #include "UsbDeviceIds.h"
 
+#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <ctime>
 #include <iterator>
 #include <string>
+#include <thread>
 
 #if defined(_WIN32)
 #include "MikanWMFVideoDeviceManager.h"
@@ -155,6 +158,39 @@ void checkProfiler()
 	MIKAN_PROFILE_SHUTDOWN();
 }
 
+// The frame timer against the steady clock. A sleep is never shorter than asked
+// for, so the first two checks are floors. The timer sleeps for the whole
+// milliseconds left before a frame's deadline, so a frame can end up to a
+// millisecond early, and each floor allows that. The last check is a ceiling,
+// with half an interval of slack for a busy machine.
+void checkFrameTimer()
+{
+	using Clock= std::chrono::steady_clock;
+	using std::chrono::milliseconds;
+
+	{
+		const Clock::time_point start= Clock::now();
+		FrameTimer frameTimer(5);
+
+		frameTimer.waitForNextFrame();
+		check(Clock::now() - start >= milliseconds(4), "the first frame ends within a millisecond of one interval in");
+
+		frameTimer.waitForNextFrame();
+		check(Clock::now() - start >= milliseconds(9),
+			  "the second frame ends within a millisecond of two intervals in");
+	}
+
+	{
+		FrameTimer frameTimer(200);
+		std::this_thread::sleep_for(milliseconds(220));
+
+		const Clock::time_point waitStart= Clock::now();
+		frameTimer.waitForNextFrame();
+		check(Clock::now() - waitStart < milliseconds(100),
+			  "a frame that ran past its interval is not held any longer");
+	}
+}
+
 void listDevicesOfManager()
 {
 	PlatformVideoDeviceManager deviceManager;
@@ -213,6 +249,7 @@ int main(int argc, char** argv)
 	checkOSUtils();
 	checkMath();
 	checkProfiler();
+	checkFrameTimer();
 	if (bListDevices)
 		listDevices();
 
