@@ -1,14 +1,15 @@
 # Proposal: switch MikanXR and MikanTrack to MikanCommon
 
-Status: carried out. Both applications have dropped their copies and compile these files from this repo, pinned at `b0187f18`. Each slice moved the pin in both:
+Status: carried out. Both applications have dropped their copies and compile these files from this repo, pinned at `c7d851da`. Each slice moved the pin in both:
 
 - the first switch, at `491de05e`: [MikanXR/MikanXR#143](https://github.com/MikanXR/MikanXR/pull/143) and [MikanXR/MikanTrack#32](https://github.com/MikanXR/MikanTrack/pull/32)
 - the [math slice](#math-slice), at `1d709f03`: [MikanXR/MikanXR#149](https://github.com/MikanXR/MikanXR/pull/149) and [MikanXR/MikanTrack#34](https://github.com/MikanXR/MikanTrack/pull/34)
 - the [profiler slice](#profiler-slice), at `294d37bd`: [MikanXR/MikanXR#152](https://github.com/MikanXR/MikanXR/pull/152) and [MikanXR/MikanTrack#35](https://github.com/MikanXR/MikanTrack/pull/35)
 - the [FrameTimer slice](#frametimer-slice), at `319975ec`: [MikanXR/MikanXR#153](https://github.com/MikanXR/MikanXR/pull/153) and [MikanXR/MikanTrack#36](https://github.com/MikanXR/MikanTrack/pull/36)
 - the [Automation slice](#automation-slice), at `b0187f18`: [MikanXR/MikanXR#154](https://github.com/MikanXR/MikanXR/pull/154) and [MikanXR/MikanTrack#37](https://github.com/MikanXR/MikanTrack/pull/37)
+- the [OpenCV glue slice](#opencv-glue-slice), at `c7d851da`: [MikanXR/MikanXR#156](https://github.com/MikanXR/MikanXR/pull/156) and [MikanXR/MikanTrack#38](https://github.com/MikanXR/MikanTrack/pull/38)
 
-All ten are merged. The sections below are the plan as written, corrected where the work went differently. [Still open](#still-open) lists what was not checked.
+All twelve are merged. The sections below are the plan as written, corrected where the work went differently. [Still open](#still-open) lists what was not checked.
 
 The merged files were built from MikanXR `039d1708` and MikanTrack `66271429`, then brought level with MikanXR `8b51de56`. MikanTrack had no changes to carry at that point. A change to a moved file in either application after those commits has to be carried into MikanCommon before that application switches.
 
@@ -247,6 +248,14 @@ MikanTrack:
 - delete `OpenCVFwd.h` and `MathOpenCV` from `src/Calibration`, and `MathTypeConversion` from `src/Math`, which keeps the Mikan type headers
 
 The converters moved as they were. Two oddities are left alone: `OpenCVFwd.h` declares `Rvecd` as a float matrix, which nothing uses, and one overload named `MikanMatrix4x3d_to_cv_mat34d` converts the other way.
+
+Both applications build with the size assertions, so MikanXR's reflected matrix types and MikanTrack's plain ones are the size of the arrays the converters read. Their field order was compared by reading the two headers. MikanXR's calibration tests and MikanTrack's Charuco and extrinsics self-tests run on the shared converters. No replayed stage in MikanTrack uses them, so no recording was replayed.
+
+A core-only OpenCV still configures its bundled image and model format libraries and exports a target for each without building it, and the installed package then fails to load. CI's build names those libraries off.
+
+This repo's `CMakeLists.txt` asks for CMake 3.22 since this slice, for the test property that puts a prebuilt OpenCV's DLL folder on the checks' path. The line runs in any project that fetches the repo, so 3.22 is also what an application needs to configure.
+
+Deleting sources moved MikanXR's unity batches again. One header had been relying on an earlier file in its batch to declare a class it names, which gcc rejected. It now declares the class itself.
 
 ## Still open
 
