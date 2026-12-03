@@ -10,6 +10,8 @@ The `MATH` set took `MathUtility`, `MathGLM` and `Transform.h` from MikanXR at `
 
 `MikanProfiler.h` is MikanXR's at `73d4cfb8`, with its start and stop macros made empty for a profiler client that runs for the life of the process, which is how MikanTrack builds its own.
 
+`FrameTimer` in the `APP` set is MikanXR's at `496106b0`, unchanged. MikanTrack's copy was the same file.
+
 ## Adapted third-party code
 
 - `src/WMFVideo/WMFDeviceList.cpp`: device enumeration adapted from Evgeny Pereguda's CodeProject article "Capturing Video from Web-camera on Windows 7 and 8 by using Media Foundation" (https://www.codeproject.com/Tips/559437/Capturing-Video-from-Web-camera-on-Windows-and-by). The file header names it.

@@ -186,6 +186,22 @@ A missed rename in MikanTrack compiles and records nothing, so each switch was c
 
 The GPU zone headers stay in each application. MikanXR's is tied to its renderer and to the one GL context that owns its timer queries, and MikanTrack's to glew.
 
+## FrameTimer slice
+
+`FrameTimer` opens the `APP` set, the application layer: files compiled into the application itself, with no export macro. The two copies were the same file, so it moved unchanged. The timer sleeps for the whole milliseconds left before a frame's deadline, so a frame can end up to a millisecond early while the deadlines keep the full interval. The standalone check allows for that.
+
+MikanXR:
+
+- `src/Editor/CMakeLists.txt` appends `MIKAN_COMMON_APP_SOURCES` to the editor's sources and `MIKAN_COMMON_APP_INCLUDE_DIR` to its include directories
+- delete `FrameTimer` from `src/Editor/AppCore`
+
+MikanTrack:
+
+- add `MIKAN_COMMON_APP_SOURCES` and `MIKAN_COMMON_APP_INCLUDE_DIR` to `CMakeLists.txt`
+- delete `FrameTimer` from `src/App`
+
+Each switch compares the main loop's frame time in a Tracy capture before and after, since the timer is the loop's frame cap.
+
 ## Still open
 
 - No V4L2 camera has been opened through the shared backend.
@@ -204,9 +220,8 @@ The GPU zone headers stay in each application. MikanXR's is tied to its renderer
 
 Each needs the same file-by-file merge before it moves:
 
-- Automation: `AutomationProtocol` (identical), `AutomationSocket`, `tools/automate.py`. MikanXR's `AutomationSocket` has POSIX sockets, a bind scope and a channel name. MikanTrack's is Winsock only and has the ephemeral port with `getBoundPort`. The merge keeps both.
+- Automation: `AutomationProtocol` (identical), `AutomationSocket`, `tools/automate.py`. MikanXR's `AutomationSocket` has POSIX sockets, a bind scope and a channel name. MikanTrack's is Winsock only and has the ephemeral port with `getBoundPort`. The merge keeps both. MikanXR keeps these files in its editor, so the `APP` set is their likely home.
 - OpenCV glue: `OpenCVFwd.h`, `MathOpenCV` (identical), and `MathTypeConversion`. MikanXR's copy of the last also converts its VR device pose types, which need splitting out before it moves.
-- `FrameTimer` (identical)
 - Calibration pattern finders, `CameraMath` and `MonoLensDistortionCalibrator`, which have diverged by a hundred lines or more each and need reconciling first
 
 Not planned to move:
