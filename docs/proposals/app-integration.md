@@ -167,6 +167,24 @@ MikanTrack:
 - delete `MathUtility`, `MathGLM`, `Transform.h` and the unused `MathMikan` from `src/Math`, which keeps `MathTypeConversion`, the plain-struct type headers and its export header
 - a default `GlmTransform` takes an identity rotation and an identity matrix, where MikanTrack's copy left both unset. Its switch runs `--replay-verify` before and after for that reason.
 
+## Profiler slice
+
+`MikanProfiler.h` joins the `COREAPP` set. It is MikanXR's header, with `MIKAN_PROFILE_STARTUP` and `MIKAN_PROFILE_SHUTDOWN` empty unless the Tracy client was built with `TRACY_MANUAL_LIFETIME` and `TRACY_DELAYED_INIT`. The capture backends no longer ask their consumer for the header.
+
+MikanXR:
+
+- delete `src/Libraries/MikanCoreApp/Public/MikanProfiler.h`. Its includers find the shared header through `MikanCoreApp`'s `PUBLIC` include directory.
+
+MikanTrack:
+
+- the compile definition `MIKANTRACK_TRACY` becomes `MIKAN_TRACY`. The CMake option keeps its name.
+- delete `src/Utility/Profiler.h` and `src/Utility/MikanProfiler.h`, and include `MikanProfiler.h` where `Profiler.h` was included
+- `src/Render/ProfilerGpu.h` tests `MIKAN_TRACY`
+
+A missed rename in MikanTrack compiles and records nothing, so its switch is checked against a Tracy capture and not against the build.
+
+The GPU zone headers stay in each application. MikanXR's is tied to its renderer and to the one GL context that owns its timer queries, and MikanTrack's to glew.
+
 ## Still open
 
 - No V4L2 camera has been opened through the shared backend.
@@ -190,7 +208,6 @@ Each needs the same file-by-file merge before it moves:
 - OpenCV glue: `OpenCVFwd.h`, `MathOpenCV` (identical), and `MathTypeConversion`. MikanXR's copy of the last also converts its VR device pose types, which need splitting out before it moves.
 - `FrameTimer` (identical)
 - Calibration pattern finders, `CameraMath` and `MonoLensDistortionCalibrator`, which have diverged by a hundred lines or more each and need reconciling first
-- Profiler: both applications wrap Tracy behind the same `MIKAN_PROFILE_*` macro names. MikanXR's `MikanProfiler.h` adds a manual start and stop, an is-connected query, and zones that record only once the profiler has started, where MikanTrack's `Profiler.h` has none of those. The build flag is `MIKAN_TRACY` in one and `MIKANTRACK_TRACY` in the other, and the GPU zone headers have diverged as well. Once it is shared, `MikanProfiler.h` stops being a header each consumer supplies.
 
 Not planned to move:
 

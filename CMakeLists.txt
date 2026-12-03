@@ -41,6 +41,24 @@ FetchContent_Declare(glm_mikantrack
 	SOURCE_SUBDIR "headers-only")
 FetchContent_MakeAvailable(glm_mikanxr glm_mikantrack)
 
+# The profiler macros wrap Tracy, and both consumers pin v0.15.0. Its client
+# is one source file, compiled into each executable below, so the archive of
+# that commit is fetched as sources alone as well.
+FetchContent_Declare(tracy
+	URL "https://github.com/wolfpld/tracy/archive/f2a4f2529e7e71844c9e434b877770a21ecf7587.tar.gz"
+	SOURCE_SUBDIR "headers-only")
+FetchContent_MakeAvailable(tracy)
+set(MIKAN_COMMON_TRACY_CLIENT_SRC "${tracy_SOURCE_DIR}/public/TracyClient.cpp")
+# The client is not this repo's code: it stays out of the unity file and its
+# warnings stay out of the build log
+if(MSVC)
+	set_source_files_properties(${MIKAN_COMMON_TRACY_CLIENT_SRC} PROPERTIES
+		SKIP_UNITY_BUILD_INCLUSION ON COMPILE_OPTIONS "/w")
+else()
+	set_source_files_properties(${MIKAN_COMMON_TRACY_CLIENT_SRC} PROPERTIES
+		SKIP_UNITY_BUILD_INCLUSION ON COMPILE_OPTIONS "-w")
+endif()
+
 set(MIKAN_COMMON_STANDALONE_DIR "${CMAKE_CURRENT_LIST_DIR}/standalone")
 file(GLOB MIKAN_COMMON_STANDALONE_SRC
 	"${MIKAN_COMMON_STANDALONE_DIR}/*.h"
@@ -54,16 +72,25 @@ function(mikan_common_add_standalone target)
 		${MIKAN_COMMON_UTILITY_SOURCES}
 		${MIKAN_COMMON_COREAPP_SOURCES}
 		${MIKAN_COMMON_MATH_SOURCES}
-		${MIKAN_COMMON_VIDEO_SOURCES})
+		${MIKAN_COMMON_VIDEO_SOURCES}
+		${MIKAN_COMMON_TRACY_CLIENT_SRC})
 	target_include_directories(${target} PRIVATE
 		${MIKAN_COMMON_STANDALONE_DIR}
 		${MIKAN_COMMON_UTILITY_INCLUDE_DIR}
 		${MIKAN_COMMON_COREAPP_INCLUDE_DIR}
 		${MIKAN_COMMON_MATH_INCLUDE_DIR}
 		${MIKAN_COMMON_VIDEO_INCLUDE_DIR})
+	target_include_directories(${target} SYSTEM PRIVATE "${tracy_SOURCE_DIR}/public")
 	target_compile_definitions(${target} PRIVATE
 		MIKAN_PROJECTS_FOLDER_NAME="MikanCommon"
-		MIKAN_FONT_FOLDER_NAME="font")
+		MIKAN_FONT_FOLDER_NAME="font"
+		# The profiler client as both consumers build it: it records only while a
+		# viewer is connected, and listens on this machine alone
+		MIKAN_TRACY
+		TRACY_ENABLE
+		TRACY_ON_DEMAND
+		TRACY_ONLY_LOCALHOST
+		TRACY_NO_BROADCAST)
 
 	if(WIN32)
 		target_sources(${target} PRIVATE ${MIKAN_COMMON_WMFVIDEO_SOURCES})
@@ -80,22 +107,24 @@ function(mikan_common_add_standalone target)
 	else()
 		target_sources(${target} PRIVATE ${MIKAN_COMMON_V4L2VIDEO_SOURCES})
 		target_include_directories(${target} PRIVATE ${MIKAN_COMMON_V4L2VIDEO_INCLUDE_DIR})
-		target_link_libraries(${target} PRIVATE ${MIKAN_COMMON_V4L2VIDEO_LIBS} Threads::Threads)
+		target_link_libraries(${target} PRIVATE ${MIKAN_COMMON_V4L2VIDEO_LIBS} Threads::Threads ${CMAKE_DL_LIBS})
 	endif()
 endfunction()
 
-# The shape MikanXR compiles: unity build, its GLM commit, and on Windows the
-# full windows.h
+# The shape MikanXR compiles: unity build, its GLM commit, a profiler the
+# program starts and stops itself, and on Windows the full windows.h
 mikan_common_add_standalone(MikanCommonStandaloneUnity)
 set_target_properties(MikanCommonStandaloneUnity PROPERTIES UNITY_BUILD ON)
 target_include_directories(MikanCommonStandaloneUnity SYSTEM PRIVATE ${glm_mikanxr_SOURCE_DIR})
+target_compile_definitions(MikanCommonStandaloneUnity PRIVATE
+	TRACY_MANUAL_LIFETIME TRACY_DELAYED_INIT TRACY_NO_CRASH_HANDLER TRACY_DATA_PORT=8288)
 
 # The shape MikanTrack compiles: one translation unit per file, its GLM commit
-# with the experimental extensions switched on, and on Windows the lean
-# windows.h
+# with the experimental extensions switched on, a profiler that runs for the
+# life of the process, and on Windows the lean windows.h
 mikan_common_add_standalone(MikanCommonStandaloneLean)
 target_include_directories(MikanCommonStandaloneLean SYSTEM PRIVATE ${glm_mikantrack_SOURCE_DIR})
-target_compile_definitions(MikanCommonStandaloneLean PRIVATE GLM_ENABLE_EXPERIMENTAL)
+target_compile_definitions(MikanCommonStandaloneLean PRIVATE GLM_ENABLE_EXPERIMENTAL TRACY_DATA_PORT=8289)
 if(WIN32)
 	target_compile_definitions(MikanCommonStandaloneLean PRIVATE WIN32_LEAN_AND_MEAN)
 endif()

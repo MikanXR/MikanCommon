@@ -8,6 +8,8 @@ A second pass took from MikanXR at `8b51de56`: `OSUtils`, the V4L2 capture backe
 
 The `MATH` set took `MathUtility`, `MathGLM` and `Transform.h` from MikanXR at `73d4cfb8`, and `glm_shortest_arc` from MikanTrack at `6b17cc2`.
 
+`MikanProfiler.h` is MikanXR's at `73d4cfb8`, with its start and stop macros made empty for a profiler client that runs for the life of the process, which is how MikanTrack builds its own.
+
 ## Adapted third-party code
 
 - `src/WMFVideo/WMFDeviceList.cpp`: device enumeration adapted from Evgeny Pereguda's CodeProject article "Capturing Video from Web-camera on Windows 7 and 8 by using Media Foundation" (https://www.codeproject.com/Tips/559437/Capturing-Video-from-Web-camera-on-Windows-and-by). The file header names it.

@@ -18,11 +18,13 @@
 # What the consuming target supplies:
 #   UTILITY    MikanUtilityExport.h on the include path, and the definitions
 #              MIKAN_PROJECTS_FOLDER_NAME and MIKAN_FONT_FOLDER_NAME (quoted strings)
-#   COREAPP    MikanCoreAppExport.h on the include path
+#   COREAPP    MikanCoreAppExport.h on the include path. For profiler zones, the
+#              definition MIKAN_TRACY, the public folder of Tracy v0.15.0 on the
+#              include path, and the Tracy client linked or compiled in. Without
+#              MIKAN_TRACY the profiler macros are empty and need nothing.
 #   MATH       MikanMathExport.h and GLM on the include path, and GLM_ENABLE_EXPERIMENTAL
 #              defined where the consumer's GLM requires it for the gtx headers
-#   WMFVIDEO   MikanProfiler.h on the include path, defining MIKAN_PROFILE_SCOPE(name),
-#              plus the UTILITY, COREAPP and VIDEO include folders
+#   WMFVIDEO   the UTILITY, COREAPP and VIDEO include folders
 #   V4L2VIDEO  find_package(JPEG REQUIRED) before it links MIKAN_COMMON_V4L2VIDEO_LIBS,
 #              plus the COREAPP and VIDEO include folders
 
@@ -47,6 +49,7 @@ set(MIKAN_COMMON_UTILITY_SOURCES
 set(MIKAN_COMMON_COREAPP_INCLUDE_DIR "${MIKAN_COMMON_ROOT_DIR}/src/CoreApp")
 set(MIKAN_COMMON_COREAPP_HEADERS
 	"${MIKAN_COMMON_COREAPP_INCLUDE_DIR}/Logger.h"
+	"${MIKAN_COMMON_COREAPP_INCLUDE_DIR}/MikanProfiler.h"
 	"${MIKAN_COMMON_COREAPP_INCLUDE_DIR}/ThreadUtils.h"
 	"${MIKAN_COMMON_COREAPP_INCLUDE_DIR}/WorkerThread.h")
 set(MIKAN_COMMON_COREAPP_SOURCES
