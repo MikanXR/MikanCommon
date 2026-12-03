@@ -8,6 +8,49 @@ on:
 permissions:
   contents: read
 
+# The OPENCV set links OpenCV's core module. Each build job compiles that one
+# module from source as a static library, at the version both consumers use,
+# and keeps the install in a cache. Everything the module can do without is
+# switched off, so the build needs nothing the runner does not already have.
+# The image, video and model format libraries are named off one by one: OpenCV
+# otherwise exports a target for each bundled one without building it for a
+# core-only install, and the installed package then fails to load.
+env:
+  OPENCV_VERSION: 4.10.0
+  OPENCV_CORE_FLAGS: >-
+    -DBUILD_LIST=core
+    -DBUILD_SHARED_LIBS=OFF
+    -DBUILD_TESTS=OFF
+    -DBUILD_PERF_TESTS=OFF
+    -DBUILD_EXAMPLES=OFF
+    -DBUILD_opencv_apps=OFF
+    -DBUILD_JAVA=OFF
+    -DBUILD_ZLIB=ON
+    -DWITH_JPEG=OFF
+    -DWITH_PNG=OFF
+    -DWITH_TIFF=OFF
+    -DWITH_WEBP=OFF
+    -DWITH_OPENJPEG=OFF
+    -DWITH_JASPER=OFF
+    -DWITH_OPENEXR=OFF
+    -DWITH_PROTOBUF=OFF
+    -DWITH_FLATBUFFERS=OFF
+    -DWITH_ADE=OFF
+    -DWITH_QUIRC=OFF
+    -DWITH_FFMPEG=OFF
+    -DWITH_GSTREAMER=OFF
+    -DWITH_V4L=OFF
+    -DWITH_VA=OFF
+    -DWITH_GTK=OFF
+    -DWITH_1394=OFF
+    -DWITH_IPP=OFF
+    -DWITH_ITT=OFF
+    -DWITH_OPENCL=OFF
+    -DWITH_EIGEN=OFF
+    -DWITH_LAPACK=OFF
+    -DWITH_PTHREADS_PF=OFF
+    -DCV_TRACE=OFF
+
 jobs:
   # Needs only cmake and clang-format, so it runs on Linux. The version is
   # pinned to the 19.1.5 that MikanXR's CI formats with: clang-format output
@@ -33,8 +76,40 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Restore OpenCV
+        id: opencv-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: opencv-install
+          key: opencv-core-${{ env.OPENCV_VERSION }}-windows-msvc-2
+
+      # The static library uses the DLL runtime, as the standalone build does
+      - name: Build OpenCV core
+        if: steps.opencv-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          curl -sSL --retry 5 "https://github.com/opencv/opencv/archive/refs/tags/${OPENCV_VERSION}.tar.gz" | tar -xz
+          cmake -S "opencv-${OPENCV_VERSION}" -B opencv-build -A x64 $OPENCV_CORE_FLAGS \
+            -DBUILD_WITH_STATIC_CRT=OFF -DCMAKE_INSTALL_PREFIX=opencv-install
+          cmake --build opencv-build --config Release --parallel
+          cmake --install opencv-build --config Release
+
+      - name: Save OpenCV
+        if: steps.opencv-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: opencv-install
+          key: ${{ steps.opencv-cache.outputs.cache-primary-key }}
+
+      # The folder that holds the installed package's targets, wherever the
+      # install layout of this compiler put it
+      - name: Locate OpenCV
+        shell: bash
+        run: echo "OpenCV_DIR=$(cygpath -m "$(dirname "$(find "$PWD/opencv-install" -name OpenCVModules.cmake | head -n 1)")")" >> "$GITHUB_ENV"
+
       - name: Configure
-        run: cmake -S . -B build -A x64
+        shell: bash
+        run: cmake -S . -B build -A x64 "-DOpenCV_DIR=$OpenCV_DIR"
 
       - name: Build
         run: cmake --build build --config Release --parallel
@@ -68,11 +143,41 @@ jobs:
           sudo apt-get -o Acquire::Retries=5 update
           sudo apt-get -o Acquire::Retries=5 install -y ninja-build libjpeg-dev ${{ matrix.packages }}
 
+      - name: Restore OpenCV
+        id: opencv-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: opencv-install
+          key: opencv-core-${{ env.OPENCV_VERSION }}-ubuntu-24.04-${{ matrix.name }}-2
+
+      # Built with the job's compiler and C++ runtime, since a C++ library
+      # links only against code built on the same runtime
+      - name: Build OpenCV core
+        if: steps.opencv-cache.outputs.cache-hit != 'true'
+        run: |
+          curl -sSL --retry 5 "https://github.com/opencv/opencv/archive/refs/tags/${OPENCV_VERSION}.tar.gz" | tar -xz
+          cmake -S "opencv-${OPENCV_VERSION}" -B opencv-build -G Ninja -DCMAKE_BUILD_TYPE=Release $OPENCV_CORE_FLAGS \
+            -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} "-DCMAKE_CXX_FLAGS=${{ matrix.cxxflags }}" \
+            -DCMAKE_INSTALL_PREFIX=opencv-install
+          cmake --build opencv-build --parallel
+          cmake --install opencv-build
+
+      - name: Save OpenCV
+        if: steps.opencv-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: opencv-install
+          key: ${{ steps.opencv-cache.outputs.cache-primary-key }}
+
+      - name: Locate OpenCV
+        run: echo "OpenCV_DIR=$(dirname "$(find "$PWD/opencv-install" -name OpenCVModules.cmake | head -n 1)")" >> "$GITHUB_ENV"
+
       - name: Configure
         run: >
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
           -DCMAKE_CXX_COMPILER=${{ matrix.cxx }}
           "-DCMAKE_CXX_FLAGS=${{ matrix.cxxflags }}"
+          "-DOpenCV_DIR=$OpenCV_DIR"
 
       - name: Build
         run: cmake --build build --parallel
