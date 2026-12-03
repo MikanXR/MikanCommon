@@ -1,13 +1,14 @@
 # Proposal: switch MikanXR and MikanTrack to MikanCommon
 
-Status: carried out. Both applications have dropped their copies and compile these files from this repo, pinned at `319975ec`. Each slice moved the pin in both:
+Status: carried out. Both applications have dropped their copies and compile these files from this repo, pinned at `b0187f18`. Each slice moved the pin in both:
 
 - the first switch, at `491de05e`: [MikanXR/MikanXR#143](https://github.com/MikanXR/MikanXR/pull/143) and [MikanXR/MikanTrack#32](https://github.com/MikanXR/MikanTrack/pull/32)
 - the [math slice](#math-slice), at `1d709f03`: [MikanXR/MikanXR#149](https://github.com/MikanXR/MikanXR/pull/149) and [MikanXR/MikanTrack#34](https://github.com/MikanXR/MikanTrack/pull/34)
 - the [profiler slice](#profiler-slice), at `294d37bd`: [MikanXR/MikanXR#152](https://github.com/MikanXR/MikanXR/pull/152) and [MikanXR/MikanTrack#35](https://github.com/MikanXR/MikanTrack/pull/35)
 - the [FrameTimer slice](#frametimer-slice), at `319975ec`: [MikanXR/MikanXR#153](https://github.com/MikanXR/MikanXR/pull/153) and [MikanXR/MikanTrack#36](https://github.com/MikanXR/MikanTrack/pull/36)
+- the [Automation slice](#automation-slice), at `b0187f18`: [MikanXR/MikanXR#154](https://github.com/MikanXR/MikanXR/pull/154) and [MikanXR/MikanTrack#37](https://github.com/MikanXR/MikanTrack/pull/37)
 
-All eight are merged. The sections below are the plan as written, corrected where the work went differently. [Still open](#still-open) lists what was not checked.
+All ten are merged. The sections below are the plan as written, corrected where the work went differently. [Still open](#still-open) lists what was not checked.
 
 The merged files were built from MikanXR `039d1708` and MikanTrack `66271429`, then brought level with MikanXR `8b51de56`. MikanTrack had no changes to carry at that point. A change to a moved file in either application after those commits has to be carried into MikanCommon before that application switches.
 
@@ -222,12 +223,17 @@ MikanTrack:
 
 Neither application edits a caller: the constructor's added parameters are defaulted, and the default scope is loopback.
 
+Each switch drove the running application through its own `tools/automate.py`, including a quoted argument and `app quit`, whose acknowledgement has to arrive before the socket closes. MikanXR's log shows the command channel on loopback and its ARKit debug channel on all interfaces, so both kept their scopes. MikanTrack's `--test-automation` runs its server on an ephemeral port. MikanXR's Linux CI is the socket's POSIX branch inside the editor.
+
+Deleting sources from a unity build moves the batch boundaries. In MikanXR that left two headers without the `<atomic>` an earlier file in their old batch had included for them, which gcc rejected and MSVC did not. Both headers now include it themselves.
+
 ## Still open
 
 - No V4L2 camera has been opened through the shared backend.
 - MikanTrack hotplug: no camera was unplugged and replugged while the app ran.
 - MikanTrack's release configuration under Visual Studio 2026 has not been built. A configure with Tracy off builds under Visual Studio 2022.
 - No Tracy capture has been taken from a Linux build of either application. MikanXR's Linux CI builds with Tracy off.
+- MikanXR's ARKit debug channel has not carried a phone's connection over the shared socket. Only its listen scope was confirmed.
 - The auto exposure turn-off was seen only on cameras that already had the control off.
 
 ## Open questions
