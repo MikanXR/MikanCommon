@@ -1,6 +1,6 @@
 # Proposal: switch MikanXR and MikanTrack to MikanCommon
 
-Status: carried out. Both applications have dropped their copies and compile these files from this repo, pinned at `486789d9`. Each slice moved the pin in both:
+Status: carried out. Both applications have dropped their copies and compile these files from this repo, pinned at `2900a637`. Each slice moved the pin in both:
 
 - the first switch, at `491de05e`: [MikanXR/MikanXR#143](https://github.com/MikanXR/MikanXR/pull/143) and [MikanXR/MikanTrack#32](https://github.com/MikanXR/MikanTrack/pull/32)
 - the [math slice](#math-slice), at `1d709f03`: [MikanXR/MikanXR#149](https://github.com/MikanXR/MikanXR/pull/149) and [MikanXR/MikanTrack#34](https://github.com/MikanXR/MikanTrack/pull/34)
@@ -10,8 +10,9 @@ Status: carried out. Both applications have dropped their copies and compile the
 - the [OpenCV glue slice](#opencv-glue-slice), at `c7d851da`: [MikanXR/MikanXR#156](https://github.com/MikanXR/MikanXR/pull/156) and [MikanXR/MikanTrack#38](https://github.com/MikanXR/MikanTrack/pull/38)
 - the [CameraMath slice](#cameramath-slice), at `2e33feed`: [MikanXR/MikanXR#157](https://github.com/MikanXR/MikanXR/pull/157) and [MikanXR/MikanTrack#39](https://github.com/MikanXR/MikanTrack/pull/39)
 - the [pattern finders slice](#pattern-finders-slice), at `486789d9`: [MikanXR/MikanXR#158](https://github.com/MikanXR/MikanXR/pull/158) and [MikanXR/MikanTrack#40](https://github.com/MikanXR/MikanTrack/pull/40)
+- the [lens calibrator slice](#lens-calibrator-slice), at `2900a637`: [MikanXR/MikanXR#159](https://github.com/MikanXR/MikanXR/pull/159) and [MikanXR/MikanTrack#41](https://github.com/MikanXR/MikanTrack/pull/41)
 
-All sixteen are merged. The sections below are the plan as written, corrected where the work went differently. [Still open](#still-open) lists what was not checked.
+All eighteen are merged, and no source the two applications duplicated is left to move. The sections below are the plan as written, corrected where the work went differently. [Still open](#still-open) lists what was not checked.
 
 The merged files were built from MikanXR `039d1708` and MikanTrack `66271429`, then brought level with MikanXR `8b51de56`. MikanTrack had no changes to carry at that point. A change to a moved file in either application after those commits has to be carried into MikanCommon before that application switches.
 
@@ -351,6 +352,12 @@ MikanTrack:
 
 The standalone check draws a ChArUco board through a pinhole lens at twelve poses and feeds the frames to a calibrator: the hold-still gate, a repeated frame, a jump and a step back in frame time, the separation between captures, the tilt quota, the solve against the lens the frames were drawn with, the capture set file, and a reset. A second calibrator is given one view bent as no lens would bend it, which the solve drops, and the replacement completes the set.
 
+The two applications vendor different nlohmann json releases, 3.11.3 in MikanXR and 3.12.0 in MikanTrack, which the plan had taken to be one.
+
+MikanTrack's switch replayed a recorded intrinsics capture through `--replay-intrinsics` before and after, with the same log and a byte-identical capture set, and its self-tests pass on both sides of it. MikanXR's switch ran its test suites and the editor to its lens calibration stage on a file video source with no board in view: the stage reached its capture state, answered the commands it kept and refused the ones it lost. No capture, tilt prompt, dropped view or solve was seen in that stage.
+
+One thing turned up in MikanXR's stage and was left: its restart turns grayscale undistortion back on, and the capture state it returns to asserts that it is off. The shared calibrator is handed the raw buffer either way, so only the assert is wrong. It is an item in MikanXR's `plan.md`.
+
 ## Still open
 
 - No V4L2 camera has been opened through the shared backend.
@@ -359,6 +366,7 @@ The standalone check draws a ChArUco board through a pinhole lens at twelve pose
 - No Tracy capture has been taken from a Linux build of either application. MikanXR's Linux CI builds with Tracy off.
 - MikanXR's ARKit debug channel has not carried a phone's connection over the shared socket. Only its listen scope was confirmed.
 - MikanXR's lens calibration stage has not been run against a camera since it took the shared lens solve.
+- MikanXR's lens calibration stage has not been run with a printed board since it took the shared calibrator, which changed how it captures. MikanTrack's intrinsics wizard has not been run on a live camera since its switch.
 - No shared pattern finder has been run against a camera with a printed board or marker in either application, and MikanXR's finder overlays have not been looked at since `VideoFramePatternFinder` took over drawing them.
 - The auto exposure turn-off was seen only on cameras that already had the control off.
 
