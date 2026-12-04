@@ -360,14 +360,13 @@ One thing turned up in MikanXR's stage and was left: its restart turns grayscale
 
 ## Still open
 
-- No V4L2 camera has been opened through the shared backend.
+- The shared V4L2 backend has opened one camera, a C920 in its MJPG and YUY2 modes, in MikanXR on Linux. No other camera has been tried.
 - MikanTrack hotplug: no camera was unplugged and replugged while the app ran.
 - MikanTrack's release configuration under Visual Studio 2026 has not been built. A configure with Tracy off builds under Visual Studio 2022.
 - No Tracy capture has been taken from a Linux build of either application. MikanXR's Linux CI builds with Tracy off.
 - MikanXR's ARKit debug channel has not carried a phone's connection over the shared socket. Only its listen scope was confirmed.
-- MikanXR's lens calibration stage has not been run against a camera since it took the shared lens solve.
-- MikanXR's lens calibration stage has not been run with a printed board since it took the shared calibrator, which changed how it captures. MikanTrack's intrinsics wizard has not been run on a live camera since its switch.
-- No shared pattern finder has been run against a camera with a printed board or marker in either application, and MikanXR's finder overlays have not been looked at since `VideoFramePatternFinder` took over drawing them.
+- MikanXR's lens calibration stage has run once with a board since it took the shared calibrator: on Linux, a C920 at 1024 by 576 captured its twelve boards and solved to a 69.6 degree horizontal field of view, against the 70.4 the camera is rated at, with no view dropped, and its captured outlines and tilt prompt worked. The stage has not been run on Windows, and a solve that drops a view has not been seen in it. The run also showed a fault that predates the switch: the stage finds no board until its preview is set to grayscale, because MikanXR's distortion view filled the grayscale buffer only in that display mode. The view now fills it in every mode, and a capture in the color preview has not been seen since. MikanTrack's intrinsics wizard has not been run on a live camera since its switch.
+- Of the shared pattern finders, only the ChArUco finder has been run against a camera, in the lens calibration run above. The ArUco and chessboard finders have not. MikanXR's ChArUco overlay was seen working in that run, and its ArUco overlay has not been looked at since `VideoFramePatternFinder` took over drawing them.
 - The auto exposure turn-off was seen only on cameras that already had the control off.
 
 ## Open questions
