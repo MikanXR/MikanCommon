@@ -23,6 +23,8 @@ else()
 	# The V4L2 backend decodes Motion-JPEG modes itself
 	find_package(JPEG REQUIRED)
 	find_package(Threads REQUIRED)
+	# HashUtils hashes through libcrypto
+	find_package(OpenSSL REQUIRED)
 endif()
 
 include(cmake/MikanCommonSources.cmake)
@@ -113,7 +115,7 @@ function(mikan_common_add_standalone target)
 		${MIKAN_COMMON_CALIBRATION_INCLUDE_DIR}
 		${MIKAN_COMMON_VIDEO_INCLUDE_DIR})
 	target_include_directories(${target} SYSTEM PRIVATE "${tracy_SOURCE_DIR}/public" ${OpenCV_INCLUDE_DIRS})
-	target_link_libraries(${target} PRIVATE ${OpenCV_LIBS})
+	target_link_libraries(${target} PRIVATE ${OpenCV_LIBS} ${MIKAN_COMMON_UTILITY_LIBS})
 	target_compile_definitions(${target} PRIVATE
 		MIKAN_PROJECTS_FOLDER_NAME="MikanCommon"
 		MIKAN_FONT_FOLDER_NAME="font"

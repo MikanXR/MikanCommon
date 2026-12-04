@@ -10,6 +10,7 @@
 #include "CalibrationPatternFinder_Chessboard.h"
 #include "CameraMath.h"
 #include "FrameTimer.h"
+#include "HashUtils.h"
 #include "IUsbVideoDevice.h"
 #include "Logger.h"
 #include "LoopbackClient.h"
@@ -22,10 +23,12 @@
 #include "OSUtils.h"
 #include "PathUtils.h"
 #include "StringUtils.h"
+#include "ThreadUtils.h"
 #include "Transform.h"
 #include "UsbDeviceIds.h"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -52,6 +55,8 @@
 using PlatformVideoDeviceManager= MikanWMFVideoDeviceManager;
 #else
 #include "MikanV4L2VideoDeviceManager.h"
+
+#include <pthread.h>
 
 using PlatformVideoDeviceManager= MikanV4L2VideoDeviceManager;
 #endif
@@ -82,6 +87,58 @@ void checkUsbDeviceIds()
 		  "an upper case USB symbolic link yields its ids");
 	check(!parseUsbDeviceIds("\\\\?\\root#media#0000#{guid}\\global", vendorId, productId),
 		  "a streamed camera symbolic link has no USB ids");
+	check(!parseUsbDeviceIds("/dev/v4l/by-id/usb-no_such_camera-video-index0", vendorId, productId),
+		  "a video node that does not exist has no USB ids");
+}
+
+void checkHashUtils()
+{
+	const char* abcDigest= "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+	const unsigned char abc[]= {'a', 'b', 'c'};
+	check(HashUtils::sha256Bytes(abc, sizeof(abc)) == abcDigest, "a buffer hashes to its published SHA256");
+	check(HashUtils::sha256Bytes(nullptr, 0) == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+		  "an empty buffer hashes to the SHA256 of nothing");
+
+	const std::filesystem::path hashedFilePath=
+		std::filesystem::temp_directory_path() / "MikanCommonStandaloneHashCheck.bin";
+	{
+		std::ofstream hashedFile(hashedFilePath, std::ios::binary | std::ios::trunc);
+		hashedFile.write((const char*)abc, sizeof(abc));
+	}
+	check(HashUtils::sha256File(hashedFilePath) == abcDigest, "a file hashes to the SHA256 of its bytes");
+	const char* upperAbcDigest= "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD";
+	check(HashUtils::verifyFileSha256(hashedFilePath, upperAbcDigest) && HashUtils::verifyFileSha256(hashedFilePath, "")
+			  && !HashUtils::verifyFileSha256(hashedFilePath, std::string(64, '0')),
+		  "a file verifies against its hash in either case, against no hash, and not against another");
+
+	const std::atomic<bool> bCancelled(true);
+	check(HashUtils::sha256File(hashedFilePath, &bCancelled).empty(), "a cancelled file hash yields no digest");
+
+	std::error_code errorCode;
+	std::filesystem::remove(hashedFilePath, errorCode);
+	check(HashUtils::sha256File(hashedFilePath).empty(), "a file that cannot be opened yields no digest");
+}
+
+void checkThreadUtils()
+{
+	// Over a second, so the sleep holds a whole second as well as a fraction of one
+	const std::chrono::steady_clock::time_point sleepStart= std::chrono::steady_clock::now();
+	ThreadUtils::sleepMilliseconds(1005);
+	check(std::chrono::steady_clock::now() - sleepStart >= std::chrono::milliseconds(1000),
+		  "a sleep of over a second lasts that long");
+
+#if defined(__linux__)
+	// The kernel holds 15 characters of a thread's name
+	char kernelName[16]= {};
+	std::thread namedThread(
+		[&kernelName]()
+		{
+			ThreadUtils::setCurrentThreadName("StandaloneNamedThread");
+			pthread_getname_np(pthread_self(), kernelName, sizeof(kernelName));
+		});
+	namedThread.join();
+	check(strcmp(kernelName, "StandaloneNamed") == 0, "a thread takes its name, cut to what the kernel holds");
+#endif
 }
 
 void checkPathUtils()
@@ -351,6 +408,13 @@ void listDevicesOfManager()
 		if (device != nullptr)
 		{
 			printf("  %zu: %s\n", deviceIndex, device->getFriendlyName());
+
+			unsigned int vendorId= 0;
+			unsigned int productId= 0;
+			if (parseUsbDeviceIds(device->getDevicePath(), vendorId, productId))
+				printf("     USB ids %04x:%04x\n", vendorId, productId);
+			else
+				printf("     no USB ids\n");
 		}
 	}
 
@@ -1384,6 +1448,8 @@ int main(int argc, char** argv)
 	log_init(loggerSettings);
 
 	checkUsbDeviceIds();
+	checkHashUtils();
+	checkThreadUtils();
 	checkPathUtils();
 	checkStringUtils();
 	checkOSUtils();

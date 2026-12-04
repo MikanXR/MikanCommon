@@ -143,7 +143,7 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get -o Acquire::Retries=5 update
-          sudo apt-get -o Acquire::Retries=5 install -y ninja-build libjpeg-dev ${{ matrix.packages }}
+          sudo apt-get -o Acquire::Retries=5 install -y ninja-build libjpeg-dev libssl-dev ${{ matrix.packages }}
 
       - name: Restore OpenCV
         id: opencv-cache

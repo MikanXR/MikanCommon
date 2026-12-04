@@ -12,15 +12,21 @@
 #
 # MIKAN_COMMON_APP_NO_UNITY_SOURCES names the APP sources a unity build compiles on
 # their own.
+# MIKAN_COMMON_UTILITY_LIBS names what the UTILITY set links: a system library
+# on Windows and an imported target elsewhere.
 # MIKAN_COMMON_WMFVIDEO_LIBS names the system libraries the WMF backend links.
 # MIKAN_COMMON_V4L2VIDEO_LIBS names the imported target the V4L2 backend links.
 #
 # Every set is defined on every platform. A consumer compiles WMFVIDEO on
-# Windows and V4L2VIDEO on Linux, and the other sets on both.
+# Windows and V4L2VIDEO on Linux, and the other sets on both. MIKAN_COMMON_UTILITY_LIBS
+# is the one variable whose value differs by platform.
 #
 # What the consuming target supplies:
 #   UTILITY    MikanUtilityExport.h on the include path, and the definitions
-#              MIKAN_PROJECTS_FOLDER_NAME and MIKAN_FONT_FOLDER_NAME (quoted strings)
+#              MIKAN_PROJECTS_FOLDER_NAME and MIKAN_FONT_FOLDER_NAME (quoted strings).
+#              It links MIKAN_COMMON_UTILITY_LIBS, which off Windows needs
+#              find_package(OpenSSL REQUIRED) first: HashUtils hashes through
+#              libcrypto there.
 #   COREAPP    MikanCoreAppExport.h on the include path. For profiler zones, the
 #              definition MIKAN_TRACY, the public folder of Tracy v0.15.0 on the
 #              include path, and the Tracy client linked or compiled in. Without
@@ -54,6 +60,7 @@ get_filename_component(MIKAN_COMMON_ROOT_DIR "${CMAKE_CURRENT_LIST_DIR}/.." ABSO
 # -- Utility ------------------------------------------------------------------
 set(MIKAN_COMMON_UTILITY_INCLUDE_DIR "${MIKAN_COMMON_ROOT_DIR}/src/Utility")
 set(MIKAN_COMMON_UTILITY_HEADERS
+	"${MIKAN_COMMON_UTILITY_INCLUDE_DIR}/HashUtils.h"
 	"${MIKAN_COMMON_UTILITY_INCLUDE_DIR}/MemoryUtils.h"
 	"${MIKAN_COMMON_UTILITY_INCLUDE_DIR}/OSUtils.h"
 	"${MIKAN_COMMON_UTILITY_INCLUDE_DIR}/PathUtils.h"
@@ -61,10 +68,18 @@ set(MIKAN_COMMON_UTILITY_HEADERS
 	"${MIKAN_COMMON_UTILITY_INCLUDE_DIR}/UsbDeviceIds.h")
 set(MIKAN_COMMON_UTILITY_SOURCES
 	${MIKAN_COMMON_UTILITY_HEADERS}
+	"${MIKAN_COMMON_UTILITY_INCLUDE_DIR}/HashUtils.cpp"
 	"${MIKAN_COMMON_UTILITY_INCLUDE_DIR}/OSUtils.cpp"
 	"${MIKAN_COMMON_UTILITY_INCLUDE_DIR}/PathUtils.cpp"
 	"${MIKAN_COMMON_UTILITY_INCLUDE_DIR}/StringUtils.cpp"
 	"${MIKAN_COMMON_UTILITY_INCLUDE_DIR}/UsbDeviceIds.cpp")
+# HashUtils hashes through the platform's own SHA256: CNG on Windows, and
+# OpenSSL's libcrypto elsewhere
+if(WIN32)
+	set(MIKAN_COMMON_UTILITY_LIBS bcrypt)
+else()
+	set(MIKAN_COMMON_UTILITY_LIBS OpenSSL::Crypto)
+endif()
 
 # -- CoreApp ------------------------------------------------------------------
 set(MIKAN_COMMON_COREAPP_INCLUDE_DIR "${MIKAN_COMMON_ROOT_DIR}/src/CoreApp")
