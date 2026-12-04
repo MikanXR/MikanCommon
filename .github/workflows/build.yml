@@ -17,8 +17,14 @@ permissions:
 # for each bundled one without building it for an install this small, and the
 # installed package then fails to load. A change to the flags moves the number
 # that ends each cache key.
+#
+# The ONNX set compiles against ONNX Runtime, so each build job also fetches
+# the NuGet package of the release both consumers use, the DirectML flavor on
+# Windows and the CPU one on Linux, and keeps it in a cache. A runner has no
+# GPU, so the check of the set exercises the provider failing to attach.
 env:
   OPENCV_VERSION: 4.10.0
+  ONNXRUNTIME_VERSION: 1.20.1
   OPENCV_FLAGS: >-
     -DBUILD_LIST=core,imgproc,flann,features2d,calib3d,objdetect
     -DBUILD_SHARED_LIBS=OFF
@@ -109,9 +115,33 @@ jobs:
         shell: bash
         run: echo "OpenCV_DIR=$(cygpath -m "$(dirname "$(find "$PWD/opencv-install" -name OpenCVModules.cmake | head -n 1)")")" >> "$GITHUB_ENV"
 
+      - name: Restore ONNX Runtime
+        id: onnxruntime-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: onnxruntime
+          key: onnxruntime-${{ env.ONNXRUNTIME_VERSION }}-directml-1
+
+      # A .nupkg is a zip, which CMake's archive reader takes as it is
+      - name: Fetch ONNX Runtime
+        if: steps.onnxruntime-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          curl -sSL --retry 5 -o onnxruntime.nupkg "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime.directml/${ONNXRUNTIME_VERSION}/microsoft.ml.onnxruntime.directml.${ONNXRUNTIME_VERSION}.nupkg"
+          mkdir onnxruntime
+          (cd onnxruntime && cmake -E tar xf ../onnxruntime.nupkg)
+          rm onnxruntime.nupkg
+
+      - name: Save ONNX Runtime
+        if: steps.onnxruntime-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: onnxruntime
+          key: ${{ steps.onnxruntime-cache.outputs.cache-primary-key }}
+
       - name: Configure
         shell: bash
-        run: cmake -S . -B build -A x64 "-DOpenCV_DIR=$OpenCV_DIR"
+        run: cmake -S . -B build -A x64 "-DOpenCV_DIR=$OpenCV_DIR" "-DMIKAN_COMMON_ONNXRUNTIME_DIR=$(cygpath -m "$PWD/onnxruntime")"
 
       - name: Build
         run: cmake --build build --config Release --parallel
@@ -174,12 +204,38 @@ jobs:
       - name: Locate OpenCV
         run: echo "OpenCV_DIR=$(dirname "$(find "$PWD/opencv-install" -name OpenCVModules.cmake | head -n 1)")" >> "$GITHUB_ENV"
 
+      - name: Restore ONNX Runtime
+        id: onnxruntime-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: onnxruntime
+          key: onnxruntime-${{ env.ONNXRUNTIME_VERSION }}-cpu-${{ matrix.name }}-1
+
+      # The package names the library by its bare name, and the checks ask the
+      # loader for its soname, so the link the setup scripts add is added here
+      - name: Fetch ONNX Runtime
+        if: steps.onnxruntime-cache.outputs.cache-hit != 'true'
+        run: |
+          curl -sSL --retry 5 -o onnxruntime.nupkg "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/${ONNXRUNTIME_VERSION}/microsoft.ml.onnxruntime.${ONNXRUNTIME_VERSION}.nupkg"
+          mkdir onnxruntime
+          (cd onnxruntime && cmake -E tar xf ../onnxruntime.nupkg)
+          rm onnxruntime.nupkg
+          ln -s libonnxruntime.so onnxruntime/runtimes/linux-x64/native/libonnxruntime.so.1
+
+      - name: Save ONNX Runtime
+        if: steps.onnxruntime-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: onnxruntime
+          key: ${{ steps.onnxruntime-cache.outputs.cache-primary-key }}
+
       - name: Configure
         run: >
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
           -DCMAKE_CXX_COMPILER=${{ matrix.cxx }}
           "-DCMAKE_CXX_FLAGS=${{ matrix.cxxflags }}"
           "-DOpenCV_DIR=$OpenCV_DIR"
+          "-DMIKAN_COMMON_ONNXRUNTIME_DIR=$PWD/onnxruntime"
 
       - name: Build
         run: cmake --build build --parallel

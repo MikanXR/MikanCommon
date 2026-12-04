@@ -360,6 +360,31 @@ MikanTrack's switch replayed a recorded intrinsics capture through `--replay-int
 
 One thing turned up in MikanXR's stage and was left: its restart turns grayscale undistortion back on, and the capture state it returns to asserts that it is off. The shared calibrator is handed the raw buffer either way, so only the assert is wrong. It is an item in MikanXR's `plan.md`.
 
+## ONNX providers slice
+
+A new `ONNX` set holds `OnnxProviders`, the GPU execution provider each application's ONNX Runtime sessions try first, and `CudaDriverUtils` joins the `UTILITY` set. The two applications each wrapped ONNX Runtime in an `OnnxSession` class, and the classes stay in each application: their model metadata, run calls and thread rules differ. What moved is the provider choice, which MikanTrack's Linux port needed and which MikanXR already had for Linux.
+
+- From MikanXR, the CUDA branch as it was: the driver version check before anything else, since the provider library crashes as it loads under no driver, the preload of the NVIDIA libraries beside the ONNX Runtime library, and the arena and convolution search options a small card needs. Also the probe that reports whether the provider attaches.
+
+- From MikanTrack, the DirectML branch: the adapter DXGI ranks first for high performance, through `SessionOptionsAppendExecutionProvider_DML2`, with memory pattern optimization off and sequential execution. The adapter's name is logged once per process, and the once-only guard is safe for an application that makes sessions on more than one thread.
+
+`appendGpuProvider` throws on any failure and leaves the CPU session to the caller, which is how both applications already fell back. The set compiles into the application, as `APP` does, and needs the DirectML package of ONNX Runtime on Windows.
+
+MikanXR, when it takes the pin:
+
+- delete `CudaDriverUtils` from `src/Libraries/MikanUtility`, which now compiles it from the `UTILITY` set
+- `MikanOnnx` compiles the `ONNX` set, includes its folder, links `MIKAN_COMMON_ONNX_LIBS`, and its `OnnxSession` calls `OnnxProviders::appendGpuProvider` and `getGpuProviderName` in place of its own two branches. `OnnxSession::isGpuProviderAvailable` and `getGpuProviderName` forward to the shared functions, or their callers call them directly.
+- its DirectML sessions move from adapter 0 to the high-performance adapter, which on a hybrid-GPU laptop is the discrete GPU where adapter 0 was the integrated one
+
+MikanTrack:
+
+- `OnnxSession` calls the shared functions, and on Linux tries CUDA for a `"gpu"` session where it used the CPU alone, falling back to the CPU with the reason logged
+- `InitialSetup.sh --cuda` takes the GPU package of ONNX Runtime and the NVIDIA libraries, as MikanXR's does. Without it the CPU package stays, and every session falls back.
+
+The standalone build compiles the set when `MIKAN_COMMON_ONNXRUNTIME_DIR` names an ONNX Runtime package, and checks that the provider is the platform's and that the probe returns. CI fetches the DirectML package on Windows and the CPU package on Linux. Its runners have no GPU, so the check sees the provider fail to attach.
+
+MikanTrack's switch ran its self-tests on Windows, where its sessions stayed on DirectML on the same adapter, and on Linux against both packages. On a GTX 1060 under the CUDA provider, `--test-posemodel` ran RTMPose in 6.7 ms and the 369 MB RTMW3D whole-body model in 49 ms, against 16.3 ms and 207 ms on the CPU provider, with about 860 MB of device memory in use. MikanXR's switch has not been made.
+
 ## Still open
 
 - The shared V4L2 backend has opened one camera, a C920 in its MJPG and YUY2 modes, in MikanXR on Linux. No other camera has been tried.

@@ -24,6 +24,10 @@ The pattern finders in the `CALIBRATION` set merge MikanTrack's at `4adcc34` wit
 
 `HashUtils` in the `UTILITY` set is MikanXR's at `9aafd8c5`, with its two platform bodies folded into one hasher and a hash of a buffer in memory added, which is what MikanTrack hashes a loaded avatar with.
 
+`CudaDriverUtils` in the `UTILITY` set is MikanXR's at `bcbb8664`, unchanged.
+
+`OnnxProviders` in the `ONNX` set is drawn from the two applications' `OnnxSession`. From MikanXR at `bcbb8664` came the CUDA branch (the driver version check, the preload of the NVIDIA libraries beside the ONNX Runtime library, the arena and convolution search options) and the probe that reports whether the provider attaches. From MikanTrack at `d2e155f` came the DirectML branch: the high-performance adapter through `SessionOptionsAppendExecutionProvider_DML2`, the session options DirectML requires, and the adapter's name in the log, now once per process. MikanXR's DirectML branch, which took adapter 0, contributed nothing to it.
+
 ## Adapted third-party code
 
 - `src/WMFVideo/WMFDeviceList.cpp`: device enumeration adapted from Evgeny Pereguda's CodeProject article "Capturing Video from Web-camera on Windows 7 and 8 by using Media Foundation" (https://www.codeproject.com/Tips/559437/Capturing-Video-from-Web-camera-on-Windows-and-by). The file header names it.

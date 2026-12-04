@@ -5,7 +5,7 @@
 # own targets, with its own export headers and definitions.
 #
 # Per set <SET> in UTILITY, COREAPP, MATH, APP, OPENCV, CALIBRATION, VIDEO, WMFVIDEO,
-# V4L2VIDEO:
+# V4L2VIDEO, ONNX:
 #   MIKAN_COMMON_<SET>_INCLUDE_DIR   the folder its headers are included from
 #   MIKAN_COMMON_<SET>_HEADERS       its headers
 #   MIKAN_COMMON_<SET>_SOURCES       its headers and sources, for add_library/add_executable
@@ -13,13 +13,15 @@
 # MIKAN_COMMON_APP_NO_UNITY_SOURCES names the APP sources a unity build compiles on
 # their own.
 # MIKAN_COMMON_UTILITY_LIBS names what the UTILITY set links: a system library
-# on Windows and an imported target elsewhere.
+# on Windows, and an imported target and the dynamic loader elsewhere.
 # MIKAN_COMMON_WMFVIDEO_LIBS names the system libraries the WMF backend links.
 # MIKAN_COMMON_V4L2VIDEO_LIBS names the imported target the V4L2 backend links.
+# MIKAN_COMMON_ONNX_LIBS names the system library the ONNX set links: dxgi on
+# Windows and the dynamic loader elsewhere.
 #
 # Every set is defined on every platform. A consumer compiles WMFVIDEO on
 # Windows and V4L2VIDEO on Linux, and the other sets on both. MIKAN_COMMON_UTILITY_LIBS
-# is the one variable whose value differs by platform.
+# and MIKAN_COMMON_ONNX_LIBS are the variables whose values differ by platform.
 #
 # What the consuming target supplies:
 #   UTILITY    MikanUtilityExport.h on the include path, and the definitions
@@ -54,12 +56,22 @@
 #   WMFVIDEO   the UTILITY, COREAPP and VIDEO include folders
 #   V4L2VIDEO  find_package(JPEG REQUIRED) before it links MIKAN_COMMON_V4L2VIDEO_LIBS,
 #              plus the COREAPP and VIDEO include folders
+#   ONNX       the COREAPP and UTILITY include folders, the headers of ONNX Runtime
+#              1.20 on the include path with its library linked, and
+#              MIKAN_COMMON_ONNX_LIBS linked. On Windows the runtime is the DirectML
+#              package, which holds dml_provider_factory.h. On Linux the CUDA
+#              provider needs the GPU package, and the NVIDIA libraries it loads
+#              either beside the runtime library or in the system folders. With the
+#              CPU package the provider fails to attach and the caller falls back.
+#              Like APP, the set compiles into the application itself and exports
+#              nothing.
 
 get_filename_component(MIKAN_COMMON_ROOT_DIR "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 
 # -- Utility ------------------------------------------------------------------
 set(MIKAN_COMMON_UTILITY_INCLUDE_DIR "${MIKAN_COMMON_ROOT_DIR}/src/Utility")
 set(MIKAN_COMMON_UTILITY_HEADERS
+	"${MIKAN_COMMON_UTILITY_INCLUDE_DIR}/CudaDriverUtils.h"
 	"${MIKAN_COMMON_UTILITY_INCLUDE_DIR}/HashUtils.h"
 	"${MIKAN_COMMON_UTILITY_INCLUDE_DIR}/MemoryUtils.h"
 	"${MIKAN_COMMON_UTILITY_INCLUDE_DIR}/OSUtils.h"
@@ -68,17 +80,19 @@ set(MIKAN_COMMON_UTILITY_HEADERS
 	"${MIKAN_COMMON_UTILITY_INCLUDE_DIR}/UsbDeviceIds.h")
 set(MIKAN_COMMON_UTILITY_SOURCES
 	${MIKAN_COMMON_UTILITY_HEADERS}
+	"${MIKAN_COMMON_UTILITY_INCLUDE_DIR}/CudaDriverUtils.cpp"
 	"${MIKAN_COMMON_UTILITY_INCLUDE_DIR}/HashUtils.cpp"
 	"${MIKAN_COMMON_UTILITY_INCLUDE_DIR}/OSUtils.cpp"
 	"${MIKAN_COMMON_UTILITY_INCLUDE_DIR}/PathUtils.cpp"
 	"${MIKAN_COMMON_UTILITY_INCLUDE_DIR}/StringUtils.cpp"
 	"${MIKAN_COMMON_UTILITY_INCLUDE_DIR}/UsbDeviceIds.cpp")
 # HashUtils hashes through the platform's own SHA256: CNG on Windows, and
-# OpenSSL's libcrypto elsewhere
+# OpenSSL's libcrypto elsewhere, where CudaDriverUtils also opens the NVIDIA
+# driver library through the dynamic loader
 if(WIN32)
 	set(MIKAN_COMMON_UTILITY_LIBS bcrypt)
 else()
-	set(MIKAN_COMMON_UTILITY_LIBS OpenSSL::Crypto)
+	set(MIKAN_COMMON_UTILITY_LIBS OpenSSL::Crypto ${CMAKE_DL_LIBS})
 endif()
 
 # -- CoreApp ------------------------------------------------------------------
@@ -198,3 +212,18 @@ set(MIKAN_COMMON_V4L2VIDEO_SOURCES
 	"${MIKAN_COMMON_V4L2VIDEO_INCLUDE_DIR}/V4L2JpegDecoder.cpp"
 	"${MIKAN_COMMON_V4L2VIDEO_INCLUDE_DIR}/V4L2VideoFrameStream.cpp")
 set(MIKAN_COMMON_V4L2VIDEO_LIBS JPEG::JPEG)
+
+# -- Onnx (the platform's GPU execution provider for ONNX Runtime) ------------
+set(MIKAN_COMMON_ONNX_INCLUDE_DIR "${MIKAN_COMMON_ROOT_DIR}/src/Onnx")
+set(MIKAN_COMMON_ONNX_HEADERS
+	"${MIKAN_COMMON_ONNX_INCLUDE_DIR}/OnnxProviders.h")
+set(MIKAN_COMMON_ONNX_SOURCES
+	${MIKAN_COMMON_ONNX_HEADERS}
+	"${MIKAN_COMMON_ONNX_INCLUDE_DIR}/OnnxProviders.cpp")
+# DXGI names the DirectML adapter on Windows. Elsewhere the CUDA provider's
+# libraries are opened through the dynamic loader.
+if(WIN32)
+	set(MIKAN_COMMON_ONNX_LIBS dxgi)
+else()
+	set(MIKAN_COMMON_ONNX_LIBS ${CMAKE_DL_LIBS})
+endif()

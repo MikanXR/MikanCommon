@@ -9,6 +9,7 @@
 #include "CalibrationPatternFinder_Charuco.h"
 #include "CalibrationPatternFinder_Chessboard.h"
 #include "CameraMath.h"
+#include "CudaDriverUtils.h"
 #include "FrameTimer.h"
 #include "HashUtils.h"
 #include "IUsbVideoDevice.h"
@@ -44,6 +45,10 @@
 #include <vector>
 
 #include "nlohmann/json.hpp"
+
+#if defined(MIKAN_COMMON_STANDALONE_ONNX)
+#include "OnnxProviders.h"
+#endif
 
 #if defined(_WIN32)
 #include "MikanWMFVideoDeviceManager.h"
@@ -166,6 +171,37 @@ void checkStringUtils()
 	check(StringUtils::compareIgnoreCase("MJPG", "mjpg") == 0, "strings differing only in case compare equal");
 	check(StringUtils::compareIgnoreCase("abc", "abd") < 0, "an ignore case compare still orders strings");
 }
+
+// A machine without an NVIDIA driver reports 0, so any answer that is not
+// negative passes. What the check proves is that asking does not fault.
+void checkCudaDriverUtils()
+{
+	const int driverVersion= CudaDriverUtils::getInstalledCudaDriverVersion();
+	printf("CUDA version the NVIDIA driver supports: %d\n", driverVersion);
+	check(driverVersion >= 0, "asking for the NVIDIA driver's CUDA version returns a version or 0");
+}
+
+#if defined(MIKAN_COMMON_STANDALONE_ONNX)
+// The provider is the platform's, and asking whether it attaches returns rather than
+// faulting. Either answer passes: a machine without the GPU, its driver or the
+// provider's libraries says no and logs why.
+void checkOnnxProviders()
+{
+#if defined(_WIN32)
+	const char* expectedProviderName= "DirectML";
+#elif defined(__linux__)
+	const char* expectedProviderName= "CUDA";
+#else
+	const char* expectedProviderName= "none";
+#endif
+	check(strcmp(OnnxProviders::getGpuProviderName(), expectedProviderName) == 0,
+		  "the GPU execution provider is the platform's");
+
+	const bool bAvailable= OnnxProviders::isGpuProviderAvailable();
+	printf("%s execution provider: %s\n", OnnxProviders::getGpuProviderName(),
+		   bAvailable ? "available" : "unavailable");
+}
+#endif
 
 void checkOSUtils()
 {
@@ -1462,6 +1498,10 @@ int main(int argc, char** argv)
 	checkCameraMath();
 	checkPatternFinders();
 	checkLensCalibrator();
+	checkCudaDriverUtils();
+#if defined(MIKAN_COMMON_STANDALONE_ONNX)
+	checkOnnxProviders();
+#endif
 	if (bListDevices)
 		listDevices();
 
