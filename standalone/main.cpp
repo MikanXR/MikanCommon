@@ -5,6 +5,9 @@
 
 #include "AutomationProtocol.h"
 #include "AutomationSocket.h"
+#include "CalibrationPatternFinder_Aruco.h"
+#include "CalibrationPatternFinder_Charuco.h"
+#include "CalibrationPatternFinder_Chessboard.h"
 #include "CameraMath.h"
 #include "FrameTimer.h"
 #include "IUsbVideoDevice.h"
@@ -21,6 +24,7 @@
 #include "Transform.h"
 #include "UsbDeviceIds.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -28,6 +32,7 @@
 #include <ctime>
 #include <functional>
 #include <iterator>
+#include <memory>
 #include <string>
 #include <thread>
 #include <vector>
@@ -862,6 +867,274 @@ void checkCameraMath()
 									   nominalIntrinsics),
 		  "intrinsics outside the plausible field of view are refused");
 }
+
+// The pattern finders, on boards and markers OpenCV renders. A rendered board
+// faces the camera squarely, so its distance follows from the lens and how
+// large a square came out, and its axes are the camera's.
+void checkPatternFinders()
+{
+	// A set of corners is usable when there are enough of them and they reach
+	// across the board both ways
+	const int cornerRows= 7;
+	const int cornerCols= 10;
+	const int cornerCount= cornerRows * cornerCols;
+	t_opencv_pointID_list allCornerIDs;
+	for (int cornerID= 0; cornerID < cornerCount; ++cornerID)
+		allCornerIDs.push_back(cornerID);
+	const t_opencv_pointID_list oneMissing(allCornerIDs.begin(), allCornerIDs.end() - 1);
+	const t_opencv_pointID_list threeRows(allCornerIDs.begin(), allCornerIDs.begin() + 3 * cornerCols);
+	t_opencv_pointID_list everyOther;
+	for (int cornerID= 0; cornerID < cornerCount; cornerID+= 2)
+		everyOther.push_back(cornerID);
+	check(isCharucoCornerSetUsable(allCornerIDs, cornerRows, cornerCols, cornerCount)
+			  && !isCharucoCornerSetUsable(oneMissing, cornerRows, cornerCols, cornerCount)
+			  && isCharucoCornerSetUsable(oneMissing, cornerRows, cornerCols, 24),
+		  "a corner set one short of the board is usable only under a rule that asks for fewer");
+	check(!isCharucoCornerSetUsable(threeRows, cornerRows, cornerCols, 24)
+			  && isCharucoCornerSetUsable(everyOther, cornerRows, cornerCols, 24)
+			  && !isCharucoCornerSetUsable({}, cornerRows, cornerCols, 1),
+		  "corners bunched in a few rows are refused, and corners spread across the board are not");
+
+	OpenCVCalibrationGeometry lensGeometry, solvePnPGeometry;
+	OpenGLCalibrationGeometry openGLGeometry;
+	buildCharucoBoardGeometry(cornerRows + 1, cornerCols + 1, 16.f, lensGeometry, solvePnPGeometry, openGLGeometry);
+	check((int)solvePnPGeometry.points.size() == cornerCount
+			  && solvePnPGeometry.points[cornerCols + 2] == cv::Point3f(32.f, 0.f, -16.f)
+			  && lensGeometry.points[cornerCols + 2] == cv::Point3f(32.f, 16.f, 0.f)
+			  && glm_vec3_is_nearly_equal(openGLGeometry.points[cornerCols + 2], glm::vec3(0.032f, 0.f, 0.016f), 1e-6f),
+		  "Charuco board geometry numbers its corners row by row, in each of its three layouts");
+
+	// A Charuco board of 11 by 8 squares, 16 mm each, filling most of the frame
+	const int frameWidth= 1100;
+	const int frameHeight= 800;
+	const float focalLength= 900.f;
+	const float squareLengthMM= 16.f;
+	MikanMonoIntrinsics intrinsics;
+	createMonoIntrinsicsFromPinhole(frameWidth, frameHeight, focalLength, focalLength, frameWidth * 0.5,
+									frameHeight * 0.5, intrinsics);
+	const cv::aruco::Dictionary dictionary= cv::aruco::getPredefinedDictionary(cv::aruco::DICT_6X6_250);
+	const cv::aruco::CharucoBoard board(cv::Size(cornerCols + 1, cornerRows + 1), 0.016f, 0.012f, dictionary);
+	cv::Mat boardFrame;
+	board.generateImage(cv::Size(frameWidth, frameHeight), boardFrame, 180, 1);
+
+	CalibrationPatternFinder_Charuco charucoFinder(frameWidth, frameHeight, cornerCols + 1, cornerRows + 1,
+												   squareLengthMM, 12.f, eCharucoDictionaryType::DICT_6X6);
+	check(!charucoFinder.findNewCalibrationPattern(), "a finder with no frame finds nothing");
+	charucoFinder.setGrayscaleFrame(&boardFrame);
+	glm::dmat4 boardPose(1.0);
+	check(!charucoFinder.estimateNewCalibrationPatternPose(boardPose), "a finder with no intrinsics solves no pose");
+
+	t_opencv_point2d_list currentPoints;
+	t_opencv_pointID_list capturedIDs;
+	cv::Point2f boundingQuad[4];
+	check(charucoFinder.findNewCalibrationPattern() && charucoFinder.getCornerCount() == cornerCount
+			  && charucoFinder.getLastDetectedCornerCount() == cornerCount
+			  && charucoFinder.getCurrentCalibrationPattern(currentPoints, boundingQuad)
+			  && (int)currentPoints.size() == cornerCount,
+		  "the Charuco finder finds every corner of a whole board");
+	check(!charucoFinder.getDetectedMarkerIds().empty()
+			  && charucoFinder.getDetectedMarkerIds().size() == charucoFinder.getDetectedMarkerCorners().size(),
+		  "the Charuco finder lists the markers it found, each with its id");
+
+	// Reading the detection is not capturing it: only a capture has to be moved away from
+	const float minSeparation= 50.f;
+	check(charucoFinder.findNewCalibrationPattern(minSeparation)
+			  && charucoFinder.getCurrentCalibrationPattern(currentPoints, boundingQuad)
+			  && charucoFinder.findNewCalibrationPattern(minSeparation),
+		  "reading the current pattern does not commit it as a capture");
+	t_opencv_point2d_list capturedPoints;
+	check(charucoFinder.fetchLastFoundCalibrationPattern(capturedPoints, capturedIDs, boundingQuad)
+			  && (int)capturedIDs.size() == cornerCount && capturedIDs[0] == 0
+			  && capturedIDs[cornerCount - 1] == cornerCount - 1
+			  && !charucoFinder.findNewCalibrationPattern(minSeparation),
+		  "a captured board has to move before it is found again");
+	cv::Mat shiftedFrame;
+	const cv::Mat shiftRight= (cv::Mat_<double>(2, 3) << 1, 0, 150, 0, 1, 0);
+	cv::warpAffine(boardFrame, shiftedFrame, shiftRight, boardFrame.size(), cv::INTER_LINEAR, cv::BORDER_CONSTANT,
+				   cv::Scalar(255));
+	charucoFinder.setGrayscaleFrame(&shiftedFrame);
+	check(charucoFinder.findNewCalibrationPattern(minSeparation),
+		  "a board moved past the minimum distance is found again");
+
+	// The pose of the unmoved board, which places the board's OpenGL layout:
+	// its first corner at the origin, its columns along +X and its rows along
+	// +Z. Seen squarely, the columns run along the camera's +X and the rows
+	// run down the image, which is the camera's -Y.
+	CalibrationPatternFinder_Charuco poseFinder(frameWidth, frameHeight, cornerCols + 1, cornerRows + 1, squareLengthMM,
+												12.f, eCharucoDictionaryType::DICT_6X6);
+	poseFinder.setGrayscaleFrame(&boardFrame);
+	poseFinder.setCameraIntrinsics(intrinsics);
+	const float squarePixels= (float)cv::norm(capturedPoints[1] - capturedPoints[0]);
+	const float boardDistanceM= focalLength * squareLengthMM / squarePixels * k_millimeters_to_meters;
+	const glm::vec3 originCornerM((capturedPoints[0].x - frameWidth * 0.5f) / focalLength * boardDistanceM,
+								  -(capturedPoints[0].y - frameHeight * 0.5f) / focalLength * boardDistanceM,
+								  -boardDistanceM);
+	check(poseFinder.estimateNewCalibrationPatternPose(boardPose)
+			  && glm_vec3_is_nearly_equal(glm::vec3(boardPose[3]), originCornerM, 0.01f * boardDistanceM)
+			  && glm_vec3_is_nearly_equal(glm::vec3(boardPose[0]), glm::vec3(1.f, 0.f, 0.f), 0.02f)
+			  && glm_vec3_is_nearly_equal(glm::vec3(boardPose[2]), glm::vec3(0.f, -1.f, 0.f), 0.02f),
+		  "the Charuco finder solves the board's pose in OpenGL's camera frame, in meters");
+
+	// Something lying across the right third of the board
+	cv::Mat partFrame= boardFrame.clone();
+	cv::rectangle(partFrame, cv::Rect(660, 0, frameWidth - 660, frameHeight), cv::Scalar(128), cv::FILLED);
+	poseFinder.setGrayscaleFrame(&partFrame);
+	check(!poseFinder.findNewCalibrationPattern() && poseFinder.getLastDetectedCornerCount() > 0
+			  && poseFinder.getLastDetectedCornerCount() < cornerCount,
+		  "a board seen in part is refused by default");
+	poseFinder.acceptPartialBoards();
+	glm::dmat4 partPose(1.0);
+	check(poseFinder.estimateNewCalibrationPatternPose(partPose)
+			  && glm_vec3_is_nearly_equal(glm::vec3(partPose[3]), glm::vec3(boardPose[3]), 0.002f),
+		  "a finder that accepts partial boards solves the whole board's pose from part of it");
+
+	// Only the board's left end showing: enough rows, too few columns
+	cv::Mat endFrame= boardFrame.clone();
+	cv::rectangle(endFrame, cv::Rect(400, 0, frameWidth - 400, frameHeight), cv::Scalar(128), cv::FILLED);
+	poseFinder.setGrayscaleFrame(&endFrame);
+	check(!poseFinder.findNewCalibrationPattern(), "corners at one end of the board are refused even in part");
+
+	// Two markers, each drawn where a camera would see it under a known pose.
+	// Both are tilted to the image plane, as a real marker always is: OpenCV's
+	// square solve has no stable answer for a square exactly parallel to it.
+	const int markerFrameWidth= 1600;
+	const int markerFrameHeight= 1200;
+	const float markerLengthMM= 100.f;
+	const float markerHalf= 0.5f * markerLengthMM;
+	const int markerPixels= 200;
+	MikanMonoIntrinsics markerIntrinsics;
+	createMonoIntrinsicsFromPinhole(markerFrameWidth, markerFrameHeight, focalLength, focalLength,
+									markerFrameWidth * 0.5, markerFrameHeight * 0.5, markerIntrinsics);
+	const cv::Matx33d markerCameraMatrix(focalLength, 0.0, markerFrameWidth * 0.5, 0.0, focalLength,
+										 markerFrameHeight * 0.5, 0.0, 0.0, 1.0);
+	// A marker lies on its own XZ plane with +Z toward its top edge, and its
+	// corners run clockwise from the top left, as the pixels of its image do
+	const t_opencv_point3d_list markerCorners= {
+		cv::Point3f(-markerHalf, 0.f, markerHalf), cv::Point3f(markerHalf, 0.f, markerHalf),
+		cv::Point3f(markerHalf, 0.f, -markerHalf), cv::Point3f(-markerHalf, 0.f, -markerHalf)};
+	const t_opencv_point2d_list markerImageCorners= {cv::Point2f(0.f, 0.f), cv::Point2f((float)markerPixels, 0.f),
+													 cv::Point2f((float)markerPixels, (float)markerPixels),
+													 cv::Point2f(0.f, (float)markerPixels)};
+	const cv::Matx33d markerFacingCamera(1.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 1.0, 0.0);
+	const auto drawMarker= [&](int markerID, const cv::Vec3d& tilt, const cv::Vec3d& positionMM, cv::Mat& frame)
+	{
+		cv::Matx33d tiltRotation;
+		cv::Rodrigues(tilt, tiltRotation);
+		const t_opencv_point2d_list frameCorners=
+			projectThroughPinhole(markerCorners, tiltRotation * markerFacingCamera, positionMM, markerCameraMatrix,
+								  cv::Mat::zeros(1, 8, CV_64F));
+
+		cv::Mat markerImage, drawnFrame;
+		cv::aruco::generateImageMarker(dictionary, markerID, markerPixels, markerImage, 1);
+		cv::warpPerspective(markerImage, drawnFrame, cv::getPerspectiveTransform(markerImageCorners, frameCorners),
+							frame.size(), cv::INTER_LINEAR, cv::BORDER_CONSTANT, cv::Scalar(255));
+		// Both are black on white, so the darker pixel of the two is the one drawn
+		cv::min(frame, drawnFrame, frame);
+	};
+
+	const cv::Vec3d wantedMarkerPositionMM(225.0, -125.0, 450.0);
+	cv::Mat wallFrame(markerFrameHeight, markerFrameWidth, CV_8UC1, cv::Scalar(255));
+	drawMarker(7, cv::Vec3d(0.5, 0.35, 0.0), wantedMarkerPositionMM, wallFrame);
+	drawMarker(3, cv::Vec3d(-0.3, 0.4, 0.1), cv::Vec3d(-250.0, 150.0, 600.0), wallFrame);
+
+	// OpenCV's camera frame to OpenGL's, millimeters to meters
+	const glm::vec3 markerPositionM((float)wantedMarkerPositionMM[0] * k_millimeters_to_meters,
+									-(float)wantedMarkerPositionMM[1] * k_millimeters_to_meters,
+									-(float)wantedMarkerPositionMM[2] * k_millimeters_to_meters);
+
+	CalibrationPatternFinder_Aruco arucoFinder(markerFrameWidth, markerFrameHeight, markerLengthMM, 7,
+											   eCharucoDictionaryType::DICT_6X6);
+	arucoFinder.setGrayscaleFrame(&wallFrame);
+	arucoFinder.setCameraIntrinsics(markerIntrinsics);
+	const std::vector<int>& detectedIDs= arucoFinder.getDetectedMarkerIds();
+	check(arucoFinder.findNewCalibrationPattern() && arucoFinder.areCurrentImagePointsValid()
+			  && arucoFinder.getCurrentCalibrationPattern(currentPoints, boundingQuad) && currentPoints.size() == 4
+			  && detectedIDs.size() == 2 && arucoFinder.getDetectedMarkerCorners().size() == 2
+			  && std::find(detectedIDs.begin(), detectedIDs.end(), 3) != detectedIDs.end()
+			  && std::find(detectedIDs.begin(), detectedIDs.end(), 7) != detectedIDs.end(),
+		  "the Aruco finder picks the wanted marker out of those it finds, and lists them all");
+	glm::dmat4 markerPose(1.0);
+	check(arucoFinder.estimateNewCalibrationPatternPose(markerPose)
+			  && glm_vec3_is_nearly_equal(glm::vec3(markerPose[3]), markerPositionM, 0.005f),
+		  "the Aruco finder solves the pose of a marker seen at an angle");
+	glm::dmat4 imageMarkerPose(1.0);
+	check(CalibrationPatternFinder_Aruco::estimateMarkerPoseInImage(wallFrame, markerIntrinsics, markerLengthMM, 7,
+																	eCharucoDictionaryType::DICT_6X6, imageMarkerPose)
+			  && imageMarkerPose == markerPose,
+		  "a marker's pose from a still image is the pose the finder solves from the same pixels");
+
+	CalibrationPatternFinder_Aruco absentFinder(markerFrameWidth, markerFrameHeight, markerLengthMM, 9,
+												eCharucoDictionaryType::DICT_6X6);
+	absentFinder.setGrayscaleFrame(&wallFrame);
+	absentFinder.setCameraIntrinsics(markerIntrinsics);
+	check(absentFinder.findNewCalibrationPattern() && !absentFinder.areCurrentImagePointsValid()
+			  && !absentFinder.estimateNewCalibrationPatternPose(markerPose)
+			  && !CalibrationPatternFinder_Aruco::estimateMarkerPoseInImage(
+				  wallFrame, markerIntrinsics, markerLengthMM, 9, eCharucoDictionaryType::DICT_6X6, imageMarkerPose),
+		  "a marker that is not in view gives no points and no pose, whatever else is");
+
+	// The chessboard a phone shows, 10 by 5 squares, centered in the frame
+	const CalibrationPatternDesc phoneBoard= CalibrationPatternFinder_Chessboard::makePhoneBoardDesc();
+	const int phoneSquarePixels= 80;
+	cv::Mat phoneFrame(frameHeight, frameWidth, CV_8UC1, cv::Scalar(255));
+	const int phoneBoardLeft= (frameWidth - phoneBoard.cols * phoneSquarePixels) / 2;
+	const int phoneBoardTop= (frameHeight - phoneBoard.rows * phoneSquarePixels) / 2;
+	for (int row= 0; row < phoneBoard.rows; ++row)
+	{
+		for (int col= 0; col < phoneBoard.cols; ++col)
+		{
+			if ((row + col) % 2 == 0)
+			{
+				cv::rectangle(phoneFrame,
+							  cv::Rect(phoneBoardLeft + col * phoneSquarePixels,
+									   phoneBoardTop + row * phoneSquarePixels, phoneSquarePixels, phoneSquarePixels),
+							  cv::Scalar(0), cv::FILLED);
+			}
+		}
+	}
+
+	const int phoneCornerCount= (phoneBoard.cols - 1) * (phoneBoard.rows - 1);
+	std::unique_ptr<CalibrationPatternFinder> phoneFinder(
+		CalibrationPatternFinder::createLensPatternFinder(phoneBoard, frameWidth, frameHeight));
+	phoneFinder->setGrayscaleFrame(&phoneFrame);
+	check(phoneFinder->getCalibrationPatternType() == eCalibrationPatternType::mode_chessboard
+			  && phoneFinder->findNewCalibrationPattern()
+			  && phoneFinder->getCurrentCalibrationPattern(currentPoints, boundingQuad)
+			  && (int)currentPoints.size() == phoneCornerCount,
+		  "the chessboard finder finds the inner corners of a phone board");
+	check(phoneFinder->fetchLastFoundCalibrationPattern(capturedPoints, capturedIDs, boundingQuad)
+			  && (int)capturedPoints.size() == phoneCornerCount,
+		  "the chessboard finder captures the corners its second detector refines");
+
+	// Turned half around, a chessboard looks the same with its corners in the
+	// other order, which is not a board that moved
+	cv::Mat turnedPhoneFrame;
+	cv::rotate(phoneFrame, turnedPhoneFrame, cv::ROTATE_180);
+	phoneFinder->setGrayscaleFrame(&turnedPhoneFrame);
+	t_opencv_point2d_list turnedPoints;
+	check(!phoneFinder->findNewCalibrationPattern(minSeparation), "a chessboard turned half around has not moved");
+	check(phoneFinder->findNewCalibrationPattern()
+			  && phoneFinder->getCurrentCalibrationPattern(turnedPoints, boundingQuad)
+			  && phoneFinder->computeMeanPointDistance(currentPoints, turnedPoints) < 2.5f,
+		  "the distance between a chessboard and itself turned half around is near zero");
+
+	std::unique_ptr<CalibrationPatternFinder> lensCharucoFinder(
+		CalibrationPatternFinder::createLensPatternFinder(CalibrationPatternDesc(), frameWidth, frameHeight));
+	bool bMarkerPatternRefused= false;
+	try
+	{
+		CalibrationPatternDesc markerPattern;
+		markerPattern.type= eCalibrationPatternType::mode_aruco;
+		delete CalibrationPatternFinder::createLensPatternFinder(markerPattern, frameWidth, frameHeight);
+	}
+	catch (const cv::Exception&)
+	{
+		bMarkerPatternRefused= true;
+	}
+	check(lensCharucoFinder->getCalibrationPatternType() == eCalibrationPatternType::mode_charuco
+			  && bMarkerPatternRefused,
+		  "the lens pattern factory builds a board finder and refuses a single marker");
+}
 } // namespace
 
 int main(int argc, char** argv)
@@ -889,6 +1162,7 @@ int main(int argc, char** argv)
 	checkAutomationSocket();
 	checkOpenCVGlue();
 	checkCameraMath();
+	checkPatternFinders();
 	if (bListDevices)
 		listDevices();
 

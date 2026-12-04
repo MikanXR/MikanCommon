@@ -289,6 +289,33 @@ MikanTrack's switch replayed a recorded intrinsics capture through `--replay-int
 
 MikanXR's unity batches moved again. Six editor sources had been calling `memcpy` and its relatives without `<cstring>`, which gcc rejected for the first one it reached. All six include it now.
 
+## Pattern finders slice
+
+The four calibration pattern finders move into a new `CALIBRATION` set, which needs OpenCV's `objdetect` and `imgproc` modules on top of what `OPENCV` needs.
+
+MikanTrack's finders are the base, since they hold no application types: a finder is built from a frame size and handed a grayscale frame and a lens. MikanXR's took its distortion view, read the lens from its video source, found their marker or board through the project, and drew themselves. Those three jobs stay in MikanXR, in a wrapper class around a shared finder.
+
+Detection work each side had alone is in the shared finders:
+
+- from MikanXR, the ArUco finder solves its pose with the square marker solve, which refuses an ambiguous pose, and can solve a marker's pose from a still image
+- from MikanXR, the ChArUco finder can be set to accept a board seen in part, when its corners reach across half of the board both ways. The default is the whole board, which MikanTrack's lens calibration depends on.
+- from MikanTrack, the chessboard finder for phone screens, as it was. Nothing in MikanXR built a chessboard finder.
+- from MikanTrack, the ChArUco bounding quad as a minimum area rectangle, which is right for a partial board
+
+The two pattern enums, defined by both applications with the same values, have one definition in `CalibrationPatternTypes.h`, which includes nothing of OpenCV.
+
+MikanXR:
+
+- `ProjectConfigConstants.h` takes the enums from the shared header
+- delete the four finders from `src/Editor/Calibration`
+- a new `VideoFramePatternFinder` wraps a shared finder with the editor's frame and lens feed, its drawing, and its marker and board lookups, and the calibrators and stages that used a finder use it
+
+MikanTrack:
+
+- delete the four finders from `src/Calibration`
+
+The standalone check renders boards and markers with OpenCV and runs each finder on them. One thing it turned up about OpenCV: the square marker solve has no stable answer for a square exactly parallel to the image plane, where it returns the right position with a wrong rotation. A rendered image can be exactly that, and a camera's never is, so the check draws its markers through a tilted pose.
+
 ## Still open
 
 - No V4L2 camera has been opened through the shared backend.
@@ -307,11 +334,13 @@ MikanXR's unity batches moved again. Six editor sources had been calling `memcpy
 
 ## Later slices
 
-One slice is left: the four calibration pattern finders and `MonoLensDistortionCalibrator`. The copies have diverged further than any before them, and these decisions are made for it:
+One slice is left: `MonoLensDistortionCalibrator`. These decisions are made for it:
 
-- The finders become a shared core that takes a frame size, a grayscale frame and intrinsics, as MikanTrack's do. It carries both sides' detection work: MikanXR's square marker solve and its opt-in partial Charuco boards, and MikanTrack's chessboard for phone screens. MikanXR's drawing and its marker lookups through the project become editor code around the core.
+- The shared calibrator is MikanTrack's, which has no application types.
 
-- The lens calibrator is MikanTrack's, which has no application types. MikanXR's lens calibration stage adopts it together with its steadiness gate, tilt quota and outlier rejection, so that stage's behavior and text change.
+- MikanXR's lens calibration stage adopts it together with its steadiness gate, tilt quota and outlier rejection, so that stage's behavior and text change.
+
+- MikanXR's stage captures automatically only, as the shared calibrator does once a board is held still in a new place. Capture on SPACE and the stage's `capture` command go.
 
 Not planned to move:
 
