@@ -8,10 +8,10 @@ on:
 permissions:
   contents: read
 
-# The OPENCV set links OpenCV's core and calib3d modules. Each build job
-# compiles those from source as static libraries, with the three modules
-# calib3d sits on, at the version both consumers use, and keeps the install in
-# a cache. Everything the modules can do without is switched off, so the build
+# The OPENCV set links OpenCV's core and calib3d modules, and the CALIBRATION
+# set its objdetect and imgproc modules. Each build job compiles those from
+# source as static libraries, with the two more they sit on, at the version
+# both consumers use, and keeps the install in a cache. Everything the modules can do without is switched off, so the build
 # needs nothing the runner does not already have. The image, video and model
 # format libraries are named off one by one: OpenCV otherwise exports a target
 # for each bundled one without building it for an install this small, and the
@@ -20,7 +20,7 @@ permissions:
 env:
   OPENCV_VERSION: 4.10.0
   OPENCV_FLAGS: >-
-    -DBUILD_LIST=core,imgproc,flann,features2d,calib3d
+    -DBUILD_LIST=core,imgproc,flann,features2d,calib3d,objdetect
     -DBUILD_SHARED_LIBS=OFF
     -DBUILD_TESTS=OFF
     -DBUILD_PERF_TESTS=OFF
@@ -83,7 +83,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: opencv-install
-          key: opencv-${{ env.OPENCV_VERSION }}-windows-msvc-3
+          key: opencv-${{ env.OPENCV_VERSION }}-windows-msvc-4
 
       # The static library uses the DLL runtime, as the standalone build does
       - name: Build OpenCV
@@ -150,7 +150,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: opencv-install
-          key: opencv-${{ env.OPENCV_VERSION }}-ubuntu-24.04-${{ matrix.name }}-3
+          key: opencv-${{ env.OPENCV_VERSION }}-ubuntu-24.04-${{ matrix.name }}-4
 
       # Built with the job's compiler and C++ runtime, since a C++ library
       # links only against code built on the same runtime

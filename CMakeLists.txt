@@ -59,9 +59,10 @@ else()
 		SKIP_UNITY_BUILD_INCLUSION ON COMPILE_OPTIONS "-w")
 endif()
 
-# The OPENCV set links OpenCV's core and calib3d modules. Both consumers use
-# 4.10.0, and this build takes whichever OpenCV the OpenCV_DIR cache entry
-# names: a consumer's prebuilt pack, or a source build of those modules.
+# The OPENCV set links OpenCV's core and calib3d modules, and the CALIBRATION
+# set its objdetect and imgproc modules. Both consumers use 4.10.0, and this
+# build takes whichever OpenCV the OpenCV_DIR cache entry names: a consumer's
+# prebuilt pack, or a source build of those modules.
 find_package(OpenCV REQUIRED)
 if(OpenCV_VERSION VERSION_LESS 4.7)
 	message(FATAL_ERROR "The OPENCV set needs OpenCV 4.7 or later, found ${OpenCV_VERSION}")
@@ -89,6 +90,7 @@ function(mikan_common_add_standalone target)
 		${MIKAN_COMMON_MATH_SOURCES}
 		${MIKAN_COMMON_APP_SOURCES}
 		${MIKAN_COMMON_OPENCV_SOURCES}
+		${MIKAN_COMMON_CALIBRATION_SOURCES}
 		${MIKAN_COMMON_VIDEO_SOURCES}
 		${MIKAN_COMMON_TRACY_CLIENT_SRC})
 	target_include_directories(${target} PRIVATE
@@ -98,6 +100,7 @@ function(mikan_common_add_standalone target)
 		${MIKAN_COMMON_MATH_INCLUDE_DIR}
 		${MIKAN_COMMON_APP_INCLUDE_DIR}
 		${MIKAN_COMMON_OPENCV_INCLUDE_DIR}
+		${MIKAN_COMMON_CALIBRATION_INCLUDE_DIR}
 		${MIKAN_COMMON_VIDEO_INCLUDE_DIR})
 	target_include_directories(${target} SYSTEM PRIVATE "${tracy_SOURCE_DIR}/public" ${OpenCV_INCLUDE_DIRS})
 	target_link_libraries(${target} PRIVATE ${OpenCV_LIBS})
