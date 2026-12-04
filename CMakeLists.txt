@@ -59,9 +59,9 @@ else()
 		SKIP_UNITY_BUILD_INCLUSION ON COMPILE_OPTIONS "-w")
 endif()
 
-# The OPENCV set links OpenCV's core module. Both consumers use 4.10.0, and
-# this build takes whichever OpenCV the OpenCV_DIR cache entry names: a
-# consumer's prebuilt pack, or a source build of the core module alone.
+# The OPENCV set links OpenCV's core and calib3d modules. Both consumers use
+# 4.10.0, and this build takes whichever OpenCV the OpenCV_DIR cache entry
+# names: a consumer's prebuilt pack, or a source build of those modules.
 find_package(OpenCV REQUIRED)
 if(OpenCV_VERSION VERSION_LESS 4.7)
 	message(FATAL_ERROR "The OPENCV set needs OpenCV 4.7 or later, found ${OpenCV_VERSION}")

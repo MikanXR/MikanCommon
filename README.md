@@ -12,7 +12,7 @@ MikanCommon builds no library. MikanXR compiles these files into `MikanUtility.d
 | `COREAPP` | `src/CoreApp` | `Logger`, `ThreadUtils`, `WorkerThread`, `MikanProfiler.h` |
 | `MATH` | `src/Math` | `MathUtility`, `MathGLM`, `Transform.h`: scalar helpers, GLM vector, quaternion and matrix helpers, and the `GlmTransform` class |
 | `APP` | `src/App` | `FrameTimer`, the frame cap of an application's main loop. `AutomationProtocol` and `AutomationSocket`, the text command channel's framing and its one-client TCP line socket |
-| `OPENCV` | `src/OpenCV` | `OpenCVFwd.h`, forward declarations of the OpenCV types. `MathOpenCV`, averages of points, vectors and quaternions. `MathTypeConversion`, the converters between GLM, OpenCV and an application's Mikan math types |
+| `OPENCV` | `src/OpenCV` | `OpenCVFwd.h`, forward declarations of the OpenCV types. `MathOpenCV`, averages of points, vectors and quaternions. `MathTypeConversion`, the converters between GLM, OpenCV and an application's Mikan math types. `CameraMath`, the lens solve, the pattern and square marker pose solves, and the conversions from a calibrated camera to an OpenGL projection, pose and pixel ray |
 | `VIDEO` | `src/Video` | The video device interfaces: `IVideoDevice.h`, `IUsbVideoDevice.h`, `IUsbVideoDeviceManager.h` |
 | `WMFVIDEO` | `src/WMFVideo` | The Windows Media Foundation capture backend: device enumeration, hotplug, the source reader callback, the vendor decoder workarounds |
 | `V4L2VIDEO` | `src/V4L2Video` | The Linux V4L2 capture backend: device enumeration, hotplug, the capture stream, the Motion-JPEG decoder |
@@ -53,9 +53,9 @@ The pin is a full commit SHA, never a branch, so a build is reproducible and an 
 
 - For the `APP` set, the `COREAPP` include folder, since `AutomationSocket` logs through `Logger.h`. The set compiles into the application itself, an executable or the library that holds its main loop, and has no export macro. On Windows it needs `ws2_32`, which MSVC links from a pragma in the source. A unity build sets `SKIP_UNITY_BUILD_INCLUSION` on `MIKAN_COMMON_APP_NO_UNITY_SOURCES`, since the socket includes `winsock2.h`.
 
-- For the `OPENCV` set, OpenCV 4.7 or later on the include path with its core module linked, GLM, and the `MATH` include folder. Like `APP`, the set compiles into the application itself and has no export macro.
+- For the `OPENCV` set, OpenCV 4.7 or later on the include path with its core and calib3d modules linked, GLM, and the `MATH` and `COREAPP` include folders. Like `APP`, the set compiles into the application itself and has no export macro.
 
-- For the `OPENCV` set, the application's own `MikanMathTypes.h`, `MikanVideoSourceTypes.h` and `MikanCameraTypes.h` on the include path. `MathTypeConversion` names the Mikan types and each application defines them: MikanXR's are its client API types and MikanTrack's are plain structs. The vector, quaternion, rotator, transform and distortion types are read by field name. `MikanMatrix3d`, `MikanMatrix4x3d` and `MikanMatrix4f` are read as column-major arrays of their component type, so their storage order is part of the contract. A matrix type of the wrong size fails to compile. One of the right size in another order does not. The headers under `standalone/` are the smallest form that satisfies the converters.
+- For the `OPENCV` set, the application's own `MikanMathTypes.h`, `MikanVideoSourceTypes.h` and `MikanCameraTypes.h` on the include path. `MathTypeConversion` names the Mikan types and each application defines them: MikanXR's are its client API types and MikanTrack's are plain structs. The vector, quaternion, rotator, transform, distortion and camera intrinsics types are read by field name. `MikanMatrix3d`, `MikanMatrix4x3d` and `MikanMatrix4f` are read as column-major arrays of their component type, so their storage order is part of the contract. A matrix type of the wrong size fails to compile. One of the right size in another order does not. The headers under `standalone/` are the smallest form that satisfies the converters.
 
 - The compile definitions `MIKAN_PROJECTS_FOLDER_NAME` and `MIKAN_FONT_FOLDER_NAME`, as quoted strings, on the target that compiles `PathUtils.cpp`. They name the folder under Documents that holds the application's projects and the folder under `resources` that holds its fonts. The file fails to compile without them.
 
@@ -84,7 +84,7 @@ The standalone build compiles and links every set the platform uses twice, once 
 
 The configure step fetches both GLM commits as headers, and Tracy's sources, whose client is compiled into each executable. When an application moves its GLM or Tracy pin, the matching commit in `CMakeLists.txt` moves with it.
 
-OpenCV is not fetched. The build links whichever OpenCV the `OpenCV_DIR` cache entry names, 4.7 or later. Either application's prebuilt Windows pack works, and `ctest` then adds the pack's DLL folder to the path of the checks. CI builds OpenCV 4.10.0, the version both applications use, with its core module alone as a static library.
+OpenCV is not fetched. The build links whichever OpenCV the `OpenCV_DIR` cache entry names, 4.7 or later. Either application's prebuilt Windows pack works, and `ctest` then adds the pack's DLL folder to the path of the checks. CI builds OpenCV 4.10.0, the version both applications use, as static libraries of the core and calib3d modules and the three calib3d sits on.
 
 On Windows, with Visual Studio:
 

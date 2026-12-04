@@ -16,6 +16,8 @@ The `MATH` set took `MathUtility`, `MathGLM` and `Transform.h` from MikanXR at `
 
 The `OPENCV` set is MikanXR's `OpenCVFwd.h`, `MathOpenCV` and `MathTypeConversion` at `14d4e453`. MikanTrack's copies at `973d936` were the same, apart from three converters for MikanXR's VR device pose types, which stay in MikanXR.
 
+`CameraMath` in the `OPENCV` set merges MikanXR's at `681cd4d3` with MikanTrack's at `77de196`. From MikanTrack came the lens solve (k6 held at zero, corners matched by id, the plausibility gate, per-view errors), the solve that drops outlier views, and the intrinsics built from a camera matrix or a nominal field of view. From MikanXR came the square marker pose solve, the geometry point lookup by id, the pinhole intrinsics, the default intrinsics' matrix layout, and the pixel row flip in the OpenGL projection.
+
 ## Adapted third-party code
 
 - `src/WMFVideo/WMFDeviceList.cpp`: device enumeration adapted from Evgeny Pereguda's CodeProject article "Capturing Video from Web-camera on Windows 7 and 8 by using Media Foundation" (https://www.codeproject.com/Tips/559437/Capturing-Video-from-Web-camera-on-Windows-and-by). The file header names it.

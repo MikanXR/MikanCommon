@@ -5,6 +5,7 @@
 
 #include "AutomationProtocol.h"
 #include "AutomationSocket.h"
+#include "CameraMath.h"
 #include "FrameTimer.h"
 #include "IUsbVideoDevice.h"
 #include "Logger.h"
@@ -552,6 +553,315 @@ void checkOpenCVGlue()
 		  "the average of one orientation sampled four times, once negated, is that orientation");
 	check(!opencv_quaternion_compute_average({}, averageQuat), "the average of no quaternions fails");
 }
+
+// Where a camera sees object points under a pose. The points are single
+// precision, as the image points are: OpenCV sizes its output from its input.
+t_opencv_point2d_list projectThroughPinhole(const t_opencv_point3d_list& objectPoints, const cv::Matx33d& rotation,
+											const cv::Vec3d& translation, const cv::Matx33d& cameraMatrix,
+											const cv::Mat& distortion)
+{
+	cv::Vec3d rvec;
+	cv::Rodrigues(rotation, rvec);
+
+	t_opencv_point2d_list imagePoints;
+	cv::projectPoints(objectPoints, rvec, translation, cameraMatrix, distortion, imagePoints);
+	return imagePoints;
+}
+
+// The camera math: the lens solve against a synthetic board, the pose solves
+// against known poses, and the places where OpenCV's camera frame and pixel
+// rows meet OpenGL's.
+void checkCameraMath()
+{
+	const float epsilon= 1e-4f;
+	const int frameWidth= 640;
+	const int frameHeight= 480;
+
+	// The default lens puts its principal point at the frame's center, in the
+	// matrix fields the reader takes it from
+	MikanMonoIntrinsics defaultIntrinsics;
+	createDefautMonoIntrinsics(frameWidth, frameHeight, defaultIntrinsics);
+	float focalX= 0.f, focalY= 0.f, principalX= 0.f, principalY= 0.f, skew= 0.f;
+	extractCameraIntrinsicMatrixParameters(defaultIntrinsics.undistorted_camera_matrix, focalX, focalY, principalX,
+										   principalY, skew);
+	check(principalX == 320.f && principalY == 240.f && focalX > 0.f && focalY > 0.f && skew == 0.f,
+		  "the default intrinsics hold a centered principal point where it is read from");
+
+	// A pinhole with its principal point left of center and above it
+	MikanMonoIntrinsics pinhole;
+	createMonoIntrinsicsFromPinhole(frameWidth, frameHeight, 500.0, 510.0, 300.0, 200.0, pinhole);
+	extractCameraIntrinsicMatrixParameters(pinhole.undistorted_camera_matrix, focalX, focalY, principalX, principalY,
+										   skew);
+	check(focalX == 500.f && focalY == 510.f && principalX == 300.f && principalY == 200.f,
+		  "pinhole intrinsics hold the focal lengths and principal point they were given");
+	check(is_double_nearly_equal(pinhole.hfov, glm::degrees(2.0 * atan(640.0 / 1000.0)), 1e-9),
+		  "pinhole intrinsics derive the horizontal field of view from the focal length");
+
+	// Pixel rows count down from the top of the image and OpenGL's y runs up, so
+	// a principal point above center has to land above center on screen
+	glm::mat4 projection;
+	int viewport[4]= {-1, -1, -1, -1};
+	computeOpenGLProjMatFromCameraIntrinsics(pinhole, projection, viewport);
+	const glm::vec4 axisClip= projection * glm::vec4(0.f, 0.f, -1.f, 1.f);
+	check(is_nearly_equal(axisClip.x / axisClip.w, 2.f * 300.f / 640.f - 1.f, epsilon)
+			  && is_nearly_equal(axisClip.y / axisClip.w, 2.f * 280.f / 480.f - 1.f, epsilon),
+		  "the GL projection draws the optical axis at the principal point, with the pixel row flipped");
+	check(viewport[0] == 0 && viewport[1] == 0 && viewport[2] == frameWidth && viewport[3] == frameHeight,
+		  "the GL projection reports the frame as its viewport");
+
+	MikanStereoIntrinsics stereo;
+	stereo.pixel_width= frameWidth;
+	stereo.pixel_height= frameHeight;
+	stereo.znear= 0.1;
+	stereo.zfar= 20.0;
+	stereo.left_camera_matrix= pinhole.undistorted_camera_matrix;
+	stereo.right_camera_matrix= defaultIntrinsics.undistorted_camera_matrix;
+	glm::mat4 leftProjection, rightProjection;
+	computeOpenGLProjMatFromCameraIntrinsics(stereo, eStereoIntrinsicsSide::left, leftProjection);
+	computeOpenGLProjMatFromCameraIntrinsics(stereo, eStereoIntrinsicsSide::right, rightProjection);
+	const glm::vec4 leftAxisClip= leftProjection * glm::vec4(0.f, 0.f, -1.f, 1.f);
+	const glm::vec4 rightAxisClip= rightProjection * glm::vec4(0.f, 0.f, -1.f, 1.f);
+	check(is_nearly_equal(leftAxisClip.x / leftAxisClip.w, 2.f * 300.f / 640.f - 1.f, epsilon)
+			  && is_nearly_equal(rightAxisClip.x / rightAxisClip.w, 0.f, epsilon),
+		  "the stereo GL projection takes the camera matrix of the side asked for");
+
+	// A camera at the origin looks down -Z, and a pixel above the principal
+	// point is a ray that climbs
+	glm::vec3 rayStart, rayDirection;
+	computeCameraRayAtPixel(pinhole, glm::mat4(1.f), glm::vec2(300.f, 200.f), rayStart, rayDirection);
+	check(glm_vec3_is_nearly_equal(rayStart, glm::vec3(0.f), epsilon)
+			  && glm_vec3_is_nearly_equal(rayDirection, glm::vec3(0.f, 0.f, -1.f), epsilon),
+		  "the ray through the principal point runs down the camera's -Z");
+	computeCameraRayAtPixel(pinhole, glm::mat4(1.f), glm::vec2(800.f, 200.f), rayStart, rayDirection);
+	check(glm_vec3_is_nearly_equal(rayDirection, glm::normalize(glm::vec3(1.f, 0.f, -1.f)), epsilon),
+		  "a pixel one focal length right of the principal point is a ray 45 degrees to the right");
+	computeCameraRayAtPixel(pinhole, glm::mat4(1.f), glm::vec2(300.f, -310.f), rayStart, rayDirection);
+	check(glm_vec3_is_nearly_equal(rayDirection, glm::normalize(glm::vec3(0.f, 1.f, -1.f)), epsilon),
+		  "a pixel one focal length above the principal point is a ray 45 degrees up");
+
+	// A pose out of a solve is in OpenCV's camera frame and millimeters. In
+	// OpenGL's frame and meters, y and z change sign.
+	glm::dmat4 glmPose;
+	convertOpenCVCameraRelativePoseToGLMMat(cv::Quatd(1.0, 0.0, 0.0, 0.0), cv::Vec3d(100.0, 200.0, 300.0), glmPose);
+	check(glm_vec3_is_nearly_equal(glm::vec3(glmPose[3]), glm::vec3(0.1f, -0.2f, -0.3f), epsilon)
+			  && glm_vec3_is_nearly_equal(glm::vec3(glmPose[0]), glm::vec3(1.f, 0.f, 0.f), epsilon)
+			  && glm_vec3_is_nearly_equal(glm::vec3(glmPose[1]), glm::vec3(0.f, 1.f, 0.f), epsilon)
+			  && glm_vec3_is_nearly_equal(glm::vec3(glmPose[2]), glm::vec3(0.f, 0.f, 1.f), epsilon),
+		  "an OpenCV camera relative pose converts to OpenGL's frame in meters");
+
+	// A flat board of 8 by 5 points, 30 mm apart, with ids in row-major order
+	const int boardCols= 8;
+	const int boardRows= 5;
+	OpenCVCalibrationGeometry board;
+	for (int row= 0; row < boardRows; ++row)
+	{
+		for (int col= 0; col < boardCols; ++col)
+		{
+			board.points.push_back(cv::Point3f(30.f * col, 30.f * row, 0.f));
+		}
+	}
+	const int boardPointCount= boardCols * boardRows;
+
+	t_opencv_point3d_list selectedPoints;
+	check(selectCalibrationGeometryPoints(board, {0, 9, 39}, selectedPoints) && selectedPoints.size() == 3
+			  && selectedPoints[1] == cv::Point3f(30.f, 30.f, 0.f)
+			  && selectedPoints[2] == cv::Point3f(210.f, 120.f, 0.f),
+		  "geometry points are selected by id, in the order of the ids");
+	check(!selectCalibrationGeometryPoints(board, {0, boardPointCount}, selectedPoints),
+		  "selecting an id the geometry does not have fails");
+
+	// The board's pose from its points, through the general solve
+	const cv::Matx33d pinholeMatrix(500.0, 0.0, 300.0, 0.0, 510.0, 200.0, 0.0, 0.0, 1.0);
+	const cv::Mat noDistortion= cv::Mat::zeros(1, 8, CV_64F);
+	cv::Matx33d boardRotation;
+	cv::Rodrigues(cv::Vec3d(0.2, -0.1, 0.05), boardRotation);
+	const cv::Vec3d boardTranslation(-100.0, -60.0, 500.0);
+	const t_opencv_point2d_list boardImagePoints=
+		projectThroughPinhole(board.points, boardRotation, boardTranslation, pinholeMatrix, noDistortion);
+	cv::Quatd solvedOrientation;
+	cv::Vec3d solvedPositionMM;
+	double meanError= -1.0;
+	check(computeOpenCVCameraRelativePatternTransform(pinhole, boardImagePoints, board.points, solvedOrientation,
+													  solvedPositionMM, &meanError)
+			  && cv::norm(solvedPositionMM - boardTranslation) < 1.0 && meanError >= 0.0 && meanError < 0.1
+			  && isSameOrientation(solvedOrientation.dot(cv::Quatd::createFromRotMat(boardRotation))),
+		  "the pattern pose solve recovers a board's pose from its image points");
+	check(!computeOpenCVCameraRelativePatternTransform(pinhole, boardImagePoints, selectedPoints, solvedOrientation,
+													   solvedPositionMM),
+		  "the pattern pose solve fails when the point lists differ in length");
+
+	// A square marker lies on its own XZ plane with +Z toward its top edge, and
+	// its corners come in the detector's order: top left, then clockwise. Seen
+	// from the front, its +X is the camera's +X and its +Z is the camera's -Y.
+	const float markerHalf= 50.f;
+	const t_opencv_point3d_list markerCorners= {
+		cv::Point3f(-markerHalf, 0.f, markerHalf), cv::Point3f(markerHalf, 0.f, markerHalf),
+		cv::Point3f(markerHalf, 0.f, -markerHalf), cv::Point3f(-markerHalf, 0.f, -markerHalf)};
+	const cv::Matx33d markerFacingCamera(1.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 1.0, 0.0);
+	cv::Matx33d nearTilt;
+	cv::Rodrigues(cv::Vec3d(0.5, 0.35, 0.0), nearTilt);
+	const cv::Matx33d nearMarkerRotation= nearTilt * markerFacingCamera;
+	const cv::Vec3d nearMarkerTranslation(20.0, -10.0, 400.0);
+	const t_opencv_point2d_list nearMarkerImagePoints=
+		projectThroughPinhole(markerCorners, nearMarkerRotation, nearMarkerTranslation, pinholeMatrix, noDistortion);
+	double ambiguityRatio= 0.0;
+	check(computeOpenCVCameraRelativeSquareMarkerTransform(pinhole, nearMarkerImagePoints, 2.0 * markerHalf,
+														   solvedOrientation, solvedPositionMM, &meanError,
+														   &ambiguityRatio)
+			  && ambiguityRatio >= k_squareMarkerMinAmbiguityRatio
+			  && cv::norm(solvedPositionMM - nearMarkerTranslation) < 1.0
+			  && isSameOrientation(solvedOrientation.dot(cv::Quatd::createFromRotMat(nearMarkerRotation))),
+		  "the square marker solve recovers a tilted marker's pose in the marker finders' frame");
+
+	// Far away and nearly face on, with its corners known only to the pixel, a
+	// square's tilt one way fits no better than its tilt the other way
+	cv::Matx33d farTilt;
+	cv::Rodrigues(cv::Vec3d(0.09, 0.0, 0.0), farTilt);
+	t_opencv_point2d_list farMarkerImagePoints= projectThroughPinhole(
+		markerCorners, farTilt * markerFacingCamera, cv::Vec3d(0.0, 0.0, 3000.0), pinholeMatrix, noDistortion);
+	for (cv::Point2f& imagePoint : farMarkerImagePoints)
+		imagePoint= cv::Point2f(std::round(imagePoint.x), std::round(imagePoint.y));
+	ambiguityRatio= -1.0;
+	check(!computeOpenCVCameraRelativeSquareMarkerTransform(pinhole, farMarkerImagePoints, 2.0 * markerHalf,
+															solvedOrientation, solvedPositionMM, nullptr,
+															&ambiguityRatio)
+			  && ambiguityRatio >= 0.0 && ambiguityRatio < k_squareMarkerMinAmbiguityRatio,
+		  "the square marker solve refuses a pose whose mirror fits as well");
+	check(!computeOpenCVCameraRelativeSquareMarkerTransform(pinhole, boardImagePoints, 2.0 * markerHalf,
+															solvedOrientation, solvedPositionMM),
+		  "the square marker solve fails without exactly four corners");
+
+	// The lens solve. The principal point is the one the solve pins, and only
+	// the first two radial terms are free, so the true lens has only those.
+	const double trueFocal= 600.0;
+	const double trueK1= -0.1;
+	const double trueK2= 0.02;
+	const cv::Matx33d lensMatrix(trueFocal, 0.0, (frameWidth - 1) * 0.5, 0.0, trueFocal, (frameHeight - 1) * 0.5, 0.0,
+								 0.0, 1.0);
+	cv::Mat lensDistortion= cv::Mat::zeros(1, 8, CV_64F);
+	lensDistortion.at<double>(0, 0)= trueK1;
+	lensDistortion.at<double>(0, 1)= trueK2;
+
+	const int viewCount= 8;
+	std::vector<t_opencv_point2d_list> viewImagePoints;
+	std::vector<t_opencv_pointID_list> viewPointIDs;
+	t_opencv_pointID_list allPointIDs;
+	for (int pointID= 0; pointID < boardPointCount; ++pointID)
+		allPointIDs.push_back(pointID);
+	for (int viewIndex= 0; viewIndex < viewCount; ++viewIndex)
+	{
+		// The board tilted a different way and held at a different distance in each view
+		cv::Matx33d viewRotation;
+		cv::Rodrigues(cv::Vec3d(0.35 * sin(1.3 * viewIndex), 0.35 * cos(0.9 * viewIndex + 0.5), 0.1 * viewIndex),
+					  viewRotation);
+		const cv::Vec3d viewTranslation(-105.0 + 15.0 * sin((double)viewIndex), -60.0 + 10.0 * cos(2.0 * viewIndex),
+										450.0 + 40.0 * viewIndex);
+		viewImagePoints.push_back(
+			projectThroughPinhole(board.points, viewRotation, viewTranslation, lensMatrix, lensDistortion));
+		viewPointIDs.push_back(allPointIDs);
+	}
+
+	MikanMonoIntrinsics solvedIntrinsics;
+	double reprojectionError= -1.0;
+	std::vector<double> viewErrors;
+	bool bSolved= computeMonoLensCameraCalibration(frameWidth, frameHeight, board, viewImagePoints, viewPointIDs,
+												   solvedIntrinsics, reprojectionError, &viewErrors);
+	check(bSolved && reprojectionError >= 0.0 && reprojectionError < 0.05
+			  && is_double_nearly_equal(solvedIntrinsics.distorted_camera_matrix.x0, trueFocal, 0.01 * trueFocal)
+			  && is_double_nearly_equal(solvedIntrinsics.distortion_coefficients.k1, trueK1, 0.02)
+			  && solvedIntrinsics.distortion_coefficients.k6 == 0.0 && solvedIntrinsics.hfov > 20.0
+			  && solvedIntrinsics.hfov < 160.0,
+		  "the lens solve recovers a synthetic lens from whole boards, with k6 left at zero");
+	bool bViewErrorsSmall= (int)viewErrors.size() == viewCount;
+	for (const double viewError : viewErrors)
+		bViewErrorsSmall= bViewErrorsSmall && viewError >= 0.0 && viewError < 0.05;
+	check(bViewErrorsSmall, "the lens solve reports a small reprojection error for each view");
+
+	// Views that saw only some of the corners. A solve that paired them with
+	// the whole board, in order, would be fitting the wrong points.
+	std::vector<t_opencv_point2d_list> partialImagePoints= viewImagePoints;
+	std::vector<t_opencv_pointID_list> partialPointIDs= viewPointIDs;
+	for (int viewIndex= 0; viewIndex < viewCount; viewIndex+= 2)
+	{
+		partialImagePoints[viewIndex].clear();
+		partialPointIDs[viewIndex].clear();
+		for (int pointID= 0; pointID < boardPointCount; ++pointID)
+		{
+			if (pointID % 3 == viewIndex % 3)
+				continue;
+
+			partialImagePoints[viewIndex].push_back(viewImagePoints[viewIndex][pointID]);
+			partialPointIDs[viewIndex].push_back(pointID);
+		}
+	}
+	bSolved= computeMonoLensCameraCalibration(frameWidth, frameHeight, board, partialImagePoints, partialPointIDs,
+											  solvedIntrinsics, reprojectionError);
+	check(bSolved && reprojectionError < 0.05
+			  && is_double_nearly_equal(solvedIntrinsics.distorted_camera_matrix.x0, trueFocal, 0.01 * trueFocal),
+		  "the lens solve matches corners by id, so partial boards solve as well as whole ones");
+
+	// A view with fewer than six corners, or with ids that do not pair with its
+	// points, is left out, and a solve with nothing left fails
+	std::vector<t_opencv_point2d_list> sparseImagePoints;
+	std::vector<t_opencv_pointID_list> sparsePointIDs;
+	for (int viewIndex= 0; viewIndex < viewCount; ++viewIndex)
+	{
+		sparseImagePoints.push_back(
+			t_opencv_point2d_list(viewImagePoints[viewIndex].begin(), viewImagePoints[viewIndex].begin() + 5));
+		sparsePointIDs.push_back({0, 1, 2, 3, 4});
+	}
+	check(!computeMonoLensCameraCalibration(frameWidth, frameHeight, board, sparseImagePoints, sparsePointIDs,
+											solvedIntrinsics, reprojectionError),
+		  "the lens solve fails when every view has too few corners");
+	check(!computeMonoLensCameraCalibration(frameWidth, frameHeight, board, viewImagePoints, sparsePointIDs,
+											solvedIntrinsics, reprojectionError),
+		  "the lens solve fails when no view's ids pair with its points");
+
+	// A board that is not flat is input OpenCV refuses by throwing, which the
+	// solve has to turn into a failure
+	OpenCVCalibrationGeometry bentBoard= board;
+	for (int pointID= 0; pointID < boardPointCount; ++pointID)
+		bentBoard.points[pointID].z= 5.f * (pointID % boardCols);
+	check(!computeMonoLensCameraCalibration(frameWidth, frameHeight, bentBoard, viewImagePoints, viewPointIDs,
+											solvedIntrinsics, reprojectionError),
+		  "the lens solve fails, and does not throw, on a board OpenCV cannot solve");
+
+	// One view with its corners found in the wrong places, in a way no board
+	// pose explains
+	const int corruptedViewIndex= 3;
+	std::vector<t_opencv_point2d_list> corruptedImagePoints= viewImagePoints;
+	for (int pointID= 0; pointID < boardPointCount; ++pointID)
+	{
+		const float offset= (pointID % 2 == 0) ? 4.f : -4.f;
+		corruptedImagePoints[corruptedViewIndex][pointID]+= cv::Point2f(offset, -offset);
+	}
+	std::vector<DroppedCalibrationView> droppedViews;
+	bSolved= computeMonoLensCameraCalibrationWithoutOutliers(frameWidth, frameHeight, board, corruptedImagePoints,
+															 viewPointIDs, solvedIntrinsics, reprojectionError,
+															 droppedViews, viewErrors);
+	check(bSolved && droppedViews.size() == 1 && droppedViews[0].viewIndex == corruptedViewIndex
+			  && droppedViews[0].reprojectionError > k_maxViewReprojectionError
+			  && (int)viewErrors.size() == viewCount - 1 && reprojectionError < 0.05
+			  && is_double_nearly_equal(solvedIntrinsics.distorted_camera_matrix.x0, trueFocal, 0.01 * trueFocal),
+		  "the outlier dropping lens solve leaves out the one bad view and solves the rest");
+	bSolved=
+		computeMonoLensCameraCalibrationWithoutOutliers(frameWidth, frameHeight, board, viewImagePoints, viewPointIDs,
+														solvedIntrinsics, reprojectionError, droppedViews, viewErrors);
+	check(bSolved && droppedViews.empty() && (int)viewErrors.size() == viewCount,
+		  "the outlier dropping lens solve keeps every view of a clean set");
+
+	// A lens from numbers off a table or a box
+	MikanMonoIntrinsics nominalIntrinsics;
+	check(createNominalMonoIntrinsics(frameWidth, frameHeight, 78.0, nominalIntrinsics)
+			  && is_double_nearly_equal(nominalIntrinsics.undistorted_camera_matrix.x0, 400.0 / tan(glm::radians(39.0)),
+										1.0)
+			  && is_double_nearly_equal(nominalIntrinsics.undistorted_camera_matrix.z0, 320.0, 1.0),
+		  "nominal intrinsics take their focal length from the field of view across the diagonal");
+	check(!createNominalMonoIntrinsics(frameWidth, frameHeight, 180.0, nominalIntrinsics)
+			  && !createMonoIntrinsics(frameWidth, frameHeight, 20.0, 20.0, 320.0, 240.0, MikanDistortionCoefficients(),
+									   nominalIntrinsics),
+		  "intrinsics outside the plausible field of view are refused");
+}
 } // namespace
 
 int main(int argc, char** argv)
@@ -578,6 +888,7 @@ int main(int argc, char** argv)
 	checkAutomationProtocol();
 	checkAutomationSocket();
 	checkOpenCVGlue();
+	checkCameraMath();
 	if (bListDevices)
 		listDevices();
 

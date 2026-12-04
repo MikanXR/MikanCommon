@@ -257,6 +257,31 @@ This repo's `CMakeLists.txt` asks for CMake 3.22 since this slice, for the test 
 
 Deleting sources moved MikanXR's unity batches again. One header had been relying on an earlier file in its batch to declare a class it names, which gcc rejected. It now declares the class itself.
 
+## CameraMath slice
+
+The calibration layer is the last duplicated code, and it moves in two slices. This is the first: `CameraMath`, which the pattern finders and the lens calibrator both sit on. It joins the `OPENCV` set, which now also needs OpenCV's `calib3d` module and the `COREAPP` include folder.
+
+The two copies had each fixed things the other had not, so the merged file is neither. Functions that were the same on both sides, or existed on one side with no application types, move as they were. Where the bodies differed:
+
+- The lens solve is MikanTrack's. It holds k6 at zero, since a free k6 produced fields of view of 180 and 8.6 degrees with sub-pixel error. It pairs each detected corner with its object point by id, where MikanXR's gave every view the whole board. It refuses a solve whose horizontal field of view is outside 20 to 160 degrees. MikanXR's lens calibration changes behavior with it.
+
+- `createDefautMonoIntrinsics` is MikanXR's. MikanTrack's wrote the principal point into the x2 and y2 fields of a column-major matrix that holds it in z0 and z1.
+
+- The OpenGL projection is MikanXR's, which flips the principal point's pixel row. MikanTrack's did not, and nothing there called it.
+
+Two MikanXR functions took its ECS components and had no callers, `computeOpenCVCameraExtrinsicMatrix` and `computeOpenCVCameraRectification`. They do not move, and MikanXR deletes them.
+
+MikanXR:
+
+- delete `CameraMath` from `src/Editor/Math`
+- its lens calibrator clears its corner id list on reset, which the id pairing now depends on
+
+MikanTrack:
+
+- delete `CameraMath` from `src/Calibration`
+
+The standalone check solves a synthetic lens from whole boards, from partial boards and with one corrupted view, recovers known poses through both pose solves, and pins the default intrinsics' layout and the projection's row flip.
+
 ## Still open
 
 - No V4L2 camera has been opened through the shared backend.
@@ -274,11 +299,15 @@ Deleting sources moved MikanXR's unity batches again. One header had been relyin
 
 ## Later slices
 
-One slice is left, and it needs the same file-by-file merge before it moves:
+One slice is left: the four calibration pattern finders and `MonoLensDistortionCalibrator`. The copies have diverged further than any before them, and these decisions are made for it:
 
-- Calibration pattern finders, `CameraMath` and `MonoLensDistortionCalibrator`, which have diverged by a hundred lines or more each and need reconciling first
+- The finders become a shared core that takes a frame size, a grayscale frame and intrinsics, as MikanTrack's do. It carries both sides' detection work: MikanXR's square marker solve and its opt-in partial Charuco boards, and MikanTrack's chessboard for phone screens. MikanXR's drawing and its marker lookups through the project become editor code around the core.
+
+- The lens calibrator is MikanTrack's, which has no application types. MikanXR's lens calibration stage adopts it together with its steadiness gate, tilt quota and outlier rejection, so that stage's behavior and text change.
 
 Not planned to move:
+
+- `CVVideoFrameProcessor` stays in each application. The two share a name and little else: MikanXR's is a set of buffers its distortion view drives, and MikanTrack's owns its undistortion maps and builds them from intrinsics.
 
 - `tools/automate.py` stays in each application. The two copies differ only in the application's name, its port and its launch hint, and a shared copy would sit in the fetched tree under `build/_deps`, where a tool cannot count on finding it before the first configure.
 

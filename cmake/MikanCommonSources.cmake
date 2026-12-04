@@ -31,13 +31,14 @@
 #              SKIP_UNITY_BUILD_INCLUSION on MIKAN_COMMON_APP_NO_UNITY_SOURCES. The
 #              set compiles into the application itself, an executable or the
 #              library that holds its main loop, and exports nothing.
-#   OPENCV     OpenCV 4.7 or later on the include path with its core module linked,
-#              GLM and the MATH include folder, and the application's own
-#              MikanMathTypes.h, MikanVideoSourceTypes.h and MikanCameraTypes.h on
-#              the include path. Those define the Mikan types the converters name:
-#              the vector, quaternion, rotator, transform and distortion types by
-#              their fields, and the matrix types as column-major arrays of their
-#              component type. Like APP, the set compiles into the application
+#   OPENCV     OpenCV 4.7 or later on the include path with its core and calib3d
+#              modules linked, GLM, the MATH and COREAPP include folders, and the
+#              application's own MikanMathTypes.h, MikanVideoSourceTypes.h and
+#              MikanCameraTypes.h on the include path. Those define the Mikan
+#              types the converters and the camera math name:
+#              the vector, quaternion, rotator, transform, distortion and
+#              intrinsics types by their fields, and the matrix types as
+#              column-major arrays of their component type. Like APP, the set compiles into the application
 #              itself and exports nothing.
 #   WMFVIDEO   the UTILITY, COREAPP and VIDEO include folders
 #   V4L2VIDEO  find_package(JPEG REQUIRED) before it links MIKAN_COMMON_V4L2VIDEO_LIBS,
@@ -100,14 +101,16 @@ set(MIKAN_COMMON_APP_SOURCES
 set(MIKAN_COMMON_APP_NO_UNITY_SOURCES
 	"${MIKAN_COMMON_APP_INCLUDE_DIR}/AutomationSocket.cpp")
 
-# -- OpenCV (forward declarations, averages and type converters) ---------------
+# -- OpenCV (forward declarations, averages, type converters, camera math) -----
 set(MIKAN_COMMON_OPENCV_INCLUDE_DIR "${MIKAN_COMMON_ROOT_DIR}/src/OpenCV")
 set(MIKAN_COMMON_OPENCV_HEADERS
+	"${MIKAN_COMMON_OPENCV_INCLUDE_DIR}/CameraMath.h"
 	"${MIKAN_COMMON_OPENCV_INCLUDE_DIR}/MathOpenCV.h"
 	"${MIKAN_COMMON_OPENCV_INCLUDE_DIR}/MathTypeConversion.h"
 	"${MIKAN_COMMON_OPENCV_INCLUDE_DIR}/OpenCVFwd.h")
 set(MIKAN_COMMON_OPENCV_SOURCES
 	${MIKAN_COMMON_OPENCV_HEADERS}
+	"${MIKAN_COMMON_OPENCV_INCLUDE_DIR}/CameraMath.cpp"
 	"${MIKAN_COMMON_OPENCV_INCLUDE_DIR}/MathOpenCV.cpp"
 	"${MIKAN_COMMON_OPENCV_INCLUDE_DIR}/MathTypeConversion.cpp")
 
