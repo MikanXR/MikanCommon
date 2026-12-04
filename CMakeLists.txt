@@ -48,6 +48,16 @@ FetchContent_Declare(tracy
 	URL "https://github.com/wolfpld/tracy/archive/f2a4f2529e7e71844c9e434b877770a21ecf7587.tar.gz"
 	SOURCE_SUBDIR "headers-only")
 FetchContent_MakeAvailable(tracy)
+
+# The lens calibrator writes its capture set through nlohmann json, and the two
+# consumers vendor different releases of it. Each is fetched as its one header.
+FetchContent_Declare(nlohmann_json_mikanxr
+	URL "https://github.com/nlohmann/json/releases/download/v3.11.3/include.zip"
+	SOURCE_SUBDIR "headers-only")
+FetchContent_Declare(nlohmann_json_mikantrack
+	URL "https://github.com/nlohmann/json/releases/download/v3.12.0/include.zip"
+	SOURCE_SUBDIR "headers-only")
+FetchContent_MakeAvailable(nlohmann_json_mikanxr nlohmann_json_mikantrack)
 set(MIKAN_COMMON_TRACY_CLIENT_SRC "${tracy_SOURCE_DIR}/public/TracyClient.cpp")
 # The client is not this repo's code: it stays out of the unity file and its
 # warnings stay out of the build log
@@ -134,19 +144,21 @@ function(mikan_common_add_standalone target)
 	endif()
 endfunction()
 
-# The shape MikanXR compiles: unity build, its GLM commit, a profiler the
+# The shape MikanXR compiles: unity build, its GLM commit and nlohmann json release, a profiler the
 # program starts and stops itself, and on Windows the full windows.h
 mikan_common_add_standalone(MikanCommonStandaloneUnity)
 set_target_properties(MikanCommonStandaloneUnity PROPERTIES UNITY_BUILD ON)
-target_include_directories(MikanCommonStandaloneUnity SYSTEM PRIVATE ${glm_mikanxr_SOURCE_DIR})
+target_include_directories(MikanCommonStandaloneUnity SYSTEM PRIVATE
+	${glm_mikanxr_SOURCE_DIR} ${nlohmann_json_mikanxr_SOURCE_DIR}/single_include)
 target_compile_definitions(MikanCommonStandaloneUnity PRIVATE
 	TRACY_MANUAL_LIFETIME TRACY_DELAYED_INIT TRACY_NO_CRASH_HANDLER TRACY_DATA_PORT=8288)
 
-# The shape MikanTrack compiles: one translation unit per file, its GLM commit
-# with the experimental extensions switched on, a profiler that runs for the
+# The shape MikanTrack compiles: one translation unit per file, its nlohmann json
+# release, its GLM commit with the experimental extensions switched on, a profiler that runs for the
 # life of the process, and on Windows the lean windows.h
 mikan_common_add_standalone(MikanCommonStandaloneLean)
-target_include_directories(MikanCommonStandaloneLean SYSTEM PRIVATE ${glm_mikantrack_SOURCE_DIR})
+target_include_directories(MikanCommonStandaloneLean SYSTEM PRIVATE
+	${glm_mikantrack_SOURCE_DIR} ${nlohmann_json_mikantrack_SOURCE_DIR}/single_include)
 target_compile_definitions(MikanCommonStandaloneLean PRIVATE GLM_ENABLE_EXPERIMENTAL TRACY_DATA_PORT=8289)
 if(WIN32)
 	target_compile_definitions(MikanCommonStandaloneLean PRIVATE WIN32_LEAN_AND_MEAN)

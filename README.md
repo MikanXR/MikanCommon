@@ -13,7 +13,7 @@ MikanCommon builds no library. MikanXR compiles these files into `MikanUtility.d
 | `MATH` | `src/Math` | `MathUtility`, `MathGLM`, `Transform.h`: scalar helpers, GLM vector, quaternion and matrix helpers, and the `GlmTransform` class |
 | `APP` | `src/App` | `FrameTimer`, the frame cap of an application's main loop. `AutomationProtocol` and `AutomationSocket`, the text command channel's framing and its one-client TCP line socket |
 | `OPENCV` | `src/OpenCV` | `OpenCVFwd.h`, forward declarations of the OpenCV types. `MathOpenCV`, averages of points, vectors and quaternions. `MathTypeConversion`, the converters between GLM, OpenCV and an application's Mikan math types. `CameraMath`, the lens solve, the pattern and square marker pose solves, and the conversions from a calibrated camera to an OpenGL projection, pose and pixel ray |
-| `CALIBRATION` | `src/Calibration` | The calibration pattern finders: a base class and the ArUco marker, ChArUco board and chessboard finders, which find a pattern in a grayscale frame and solve its pose. `CalibrationPatternTypes.h`, the pattern kinds and the description of a lens calibration pattern |
+| `CALIBRATION` | `src/Calibration` | The calibration pattern finders: a base class and the ArUco marker, ChArUco board and chessboard finders, which find a pattern in a grayscale frame and solve its pose. `CalibrationPatternTypes.h`, the pattern kinds and the description of a lens calibration pattern. `MonoLensDistortionCalibrator`, which captures a lens pattern held still in different places, solves the lens from the captures, and writes the capture set as JSON |
 | `VIDEO` | `src/Video` | The video device interfaces: `IVideoDevice.h`, `IUsbVideoDevice.h`, `IUsbVideoDeviceManager.h` |
 | `WMFVIDEO` | `src/WMFVideo` | The Windows Media Foundation capture backend: device enumeration, hotplug, the source reader callback, the vendor decoder workarounds |
 | `V4L2VIDEO` | `src/V4L2Video` | The Linux V4L2 capture backend: device enumeration, hotplug, the capture stream, the Motion-JPEG decoder |
@@ -58,7 +58,7 @@ The pin is a full commit SHA, never a branch, so a build is reproducible and an 
 
 - For the `OPENCV` set, the application's own `MikanMathTypes.h`, `MikanVideoSourceTypes.h` and `MikanCameraTypes.h` on the include path. `MathTypeConversion` names the Mikan types and each application defines them: MikanXR's are its client API types and MikanTrack's are plain structs. The vector, quaternion, rotator, transform, distortion and camera intrinsics types are read by field name. `MikanMatrix3d`, `MikanMatrix4x3d` and `MikanMatrix4f` are read as column-major arrays of their component type, so their storage order is part of the contract. A matrix type of the wrong size fails to compile. One of the right size in another order does not. The headers under `standalone/` are the smallest form that satisfies the converters.
 
-- For the `CALIBRATION` set, the `OPENCV` set and all it needs, and OpenCV's objdetect and imgproc modules linked. It compiles into the application itself and has no export macro. A finder holds no application types: it is built from a frame size, handed a grayscale frame with `setGrayscaleFrame` and a lens with `setCameraIntrinsics`, and draws nothing. `CalibrationPatternTypes.h` includes nothing of OpenCV, so an application's settings headers can take the pattern enums from it.
+- For the `CALIBRATION` set, the `OPENCV` set and all it needs, OpenCV's objdetect and imgproc modules linked, and nlohmann json 3.11 or later on the include path as `nlohmann/json.hpp`. It compiles into the application itself and has no export macro. A finder holds no application types: it is built from a frame size, handed a grayscale frame with `setGrayscaleFrame` and a lens with `setCameraIntrinsics`, and draws nothing. `CalibrationPatternTypes.h` includes nothing of OpenCV, so an application's settings headers can take the pattern enums from it. The lens calibrator is handed each grayscale frame with its sequence number and capture time, and solves on a thread of its own.
 
 - The compile definitions `MIKAN_PROJECTS_FOLDER_NAME` and `MIKAN_FONT_FOLDER_NAME`, as quoted strings, on the target that compiles `PathUtils.cpp`. They name the folder under Documents that holds the application's projects and the folder under `resources` that holds its fonts. The file fails to compile without them.
 
@@ -82,10 +82,10 @@ The override is a cache entry, so the build directory keeps it until it is clear
 
 The standalone build compiles and links every set the platform uses twice, once the way each consumer does:
 
-- `MikanCommonStandaloneUnity`: a unity build against MikanXR's GLM commit, with a Tracy client the program starts and stops and the full `windows.h` on Windows, as MikanXR compiles
-- `MikanCommonStandaloneLean`: one translation unit per file against MikanTrack's GLM commit, with a Tracy client that runs for the life of the process and `WIN32_LEAN_AND_MEAN` on Windows, as MikanTrack compiles
+- `MikanCommonStandaloneUnity`: a unity build against MikanXR's GLM commit and nlohmann json release, with a Tracy client the program starts and stops and the full `windows.h` on Windows, as MikanXR compiles
+- `MikanCommonStandaloneLean`: one translation unit per file against MikanTrack's GLM commit and nlohmann json release, with a Tracy client that runs for the life of the process and `WIN32_LEAN_AND_MEAN` on Windows, as MikanTrack compiles
 
-The configure step fetches both GLM commits as headers, and Tracy's sources, whose client is compiled into each executable. When an application moves its GLM or Tracy pin, the matching commit in `CMakeLists.txt` moves with it.
+The configure step fetches both GLM commits and both nlohmann json releases as headers, and Tracy's sources, whose client is compiled into each executable. When an application moves its GLM, nlohmann json or Tracy pin, the matching entry in `CMakeLists.txt` moves with it.
 
 OpenCV is not fetched. The build links whichever OpenCV the `OpenCV_DIR` cache entry names, 4.7 or later. Either application's prebuilt Windows pack works, and `ctest` then adds the pack's DLL folder to the path of the checks. CI builds OpenCV 4.10.0, the version both applications use, as static libraries of the core, calib3d, objdetect and imgproc modules and the two more they sit on.
 
