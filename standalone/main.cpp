@@ -18,6 +18,7 @@
 #include "MathTypeConversion.h"
 #include "MathUtility.h"
 #include "MikanProfiler.h"
+#include "MonoLensDistortionCalibrator.h"
 #include "OSUtils.h"
 #include "PathUtils.h"
 #include "StringUtils.h"
@@ -29,6 +30,8 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <ctime>
 #include <functional>
 #include <iterator>
@@ -36,6 +39,8 @@
 #include <string>
 #include <thread>
 #include <vector>
+
+#include "nlohmann/json.hpp"
 
 #if defined(_WIN32)
 #include "MikanWMFVideoDeviceManager.h"
@@ -1135,6 +1140,233 @@ void checkPatternFinders()
 			  && bMarkerPatternRefused,
 		  "the lens pattern factory builds a board finder and refuses a single marker");
 }
+
+void checkLensCalibrator()
+{
+	// A Charuco board of 11 by 8 squares, 16 mm each, seen through a pinhole lens
+	const int frameWidth= 1280;
+	const int frameHeight= 720;
+	const double trueFocal= 900.0;
+	const cv::Matx33d cameraMatrix(trueFocal, 0.0, frameWidth * 0.5, 0.0, trueFocal, frameHeight * 0.5, 0.0, 0.0, 1.0);
+	const double boardWidthMM= 176.0;
+	const double boardHeightMM= 128.0;
+	const cv::Size boardImageSize(1100, 800);
+	const cv::aruco::Dictionary dictionary= cv::aruco::getPredefinedDictionary(cv::aruco::DICT_6X6_250);
+	const cv::aruco::CharucoBoard board(cv::Size(11, 8), 0.016f, 0.012f, dictionary);
+	cv::Mat boardImage;
+	board.generateImage(boardImageSize, boardImage, 0, 1);
+
+	CalibrationPatternDesc pattern;
+	pattern.type= eCalibrationPatternType::mode_charuco;
+	pattern.cols= 11;
+	pattern.rows= 8;
+	pattern.squareLengthMM= 16.f;
+	pattern.markerLengthMM= 12.f;
+	pattern.dictionary= eCharucoDictionaryType::DICT_6X6;
+	const int sampleCount= 12;
+
+	// The board with its center at a place in front of the camera, turned by a
+	// rotation vector. A board that faces the camera squarely has none.
+	struct BoardPose
+	{
+		cv::Vec3d tilt;
+		cv::Vec3d centerMM;
+	};
+	const auto drawBoard= [&](const BoardPose& pose)
+	{
+		const std::vector<cv::Point3d> boardCornersMM= {{-boardWidthMM * 0.5, -boardHeightMM * 0.5, 0.0},
+														{boardWidthMM * 0.5, -boardHeightMM * 0.5, 0.0},
+														{boardWidthMM * 0.5, boardHeightMM * 0.5, 0.0},
+														{-boardWidthMM * 0.5, boardHeightMM * 0.5, 0.0}};
+		std::vector<cv::Point2d> projectedCorners;
+		cv::projectPoints(boardCornersMM, pose.tilt, pose.centerMM, cameraMatrix, cv::noArray(), projectedCorners);
+		const std::vector<cv::Point2f> imageCorners= {{0.f, 0.f},
+													  {(float)boardImageSize.width, 0.f},
+													  {(float)boardImageSize.width, (float)boardImageSize.height},
+													  {0.f, (float)boardImageSize.height}};
+		std::vector<cv::Point2f> frameCorners;
+		for (const cv::Point2d& corner : projectedCorners)
+			frameCorners.push_back(cv::Point2f((float)corner.x, (float)corner.y));
+
+		cv::Mat frame;
+		cv::warpPerspective(boardImage, frame, cv::getPerspectiveTransform(imageCorners, frameCorners),
+							cv::Size(frameWidth, frameHeight), cv::INTER_LINEAR, cv::BORDER_CONSTANT, cv::Scalar(255));
+		return frame;
+	};
+
+	// Eight places for a board that faces the camera, and four tilted boards
+	const double boardDistanceMM= 380.0;
+	std::vector<BoardPose> flatPoses;
+	for (double centerY : {-60.0, 60.0})
+	{
+		for (double centerX : {-150.0, -50.0, 50.0, 150.0})
+			flatPoses.push_back({cv::Vec3d(0.0, 0.0, 0.0), cv::Vec3d(centerX, centerY, boardDistanceMM)});
+	}
+	const std::vector<BoardPose> tiltedPoses= {{cv::Vec3d(0.0, 0.5, 0.0), cv::Vec3d(-40.0, 0.0, boardDistanceMM)},
+											   {cv::Vec3d(0.0, -0.5, 0.0), cv::Vec3d(40.0, 0.0, boardDistanceMM)},
+											   {cv::Vec3d(0.5, 0.0, 0.0), cv::Vec3d(0.0, -20.0, boardDistanceMM)},
+											   {cv::Vec3d(-0.45, 0.2, 0.0), cv::Vec3d(0.0, 20.0, boardDistanceMM)}};
+
+	// Frames arrive a twentieth of a second apart, so the third frame of a
+	// board that has not moved is the first with a detection a baseline old
+	int64_t frameSequence= 0;
+	double frameTime= 100.0;
+	const double frameInterval= 0.05;
+	const auto feedFrame= [&](MonoLensDistortionCalibrator& calibrator, const cv::Mat& frame)
+	{
+		calibrator.update(frameSequence, frameTime, &frame);
+		++frameSequence;
+		frameTime+= frameInterval;
+	};
+	const auto holdBoard= [&](MonoLensDistortionCalibrator& calibrator, const BoardPose& pose)
+	{
+		const cv::Mat frame= drawBoard(pose);
+		for (int frameIndex= 0; frameIndex < 3; ++frameIndex)
+			feedFrame(calibrator, frame);
+	};
+	const auto solve= [](MonoLensDistortionCalibrator& calibrator)
+	{
+		calibrator.computeCameraCalibration();
+		for (int waitCount= 0; waitCount < 6000 && !calibrator.getIsCameraCalibrationComplete(); ++waitCount)
+			std::this_thread::sleep_for(std::chrono::milliseconds(10));
+		return calibrator.getIsCameraCalibrationComplete();
+	};
+
+	MonoLensDistortionCalibrator calibrator(frameWidth, frameHeight, pattern, sampleCount);
+
+	// A board that moves between frames is seen and not captured
+	feedFrame(calibrator, drawBoard(flatPoses[0]));
+	feedFrame(calibrator, drawBoard({cv::Vec3d(0.0, 0.0, 0.0), cv::Vec3d(-135.0, -60.0, boardDistanceMM)}));
+	feedFrame(calibrator, drawBoard({cv::Vec3d(0.0, 0.0, 0.0), cv::Vec3d(-120.0, -60.0, boardDistanceMM)}));
+	check(calibrator.areCurrentImagePointsValid() && calibrator.getCapturedSampleCount() == 0
+			  && calibrator.getStabilityFraction() > 0.f && calibrator.getStabilityFraction() < 1.f,
+		  "a board that moves between frames is seen and not captured");
+
+	// Held still, it is captured once a detection a baseline old agrees with it
+	const cv::Mat firstFrame= drawBoard(flatPoses[0]);
+	feedFrame(calibrator, firstFrame);
+	feedFrame(calibrator, firstFrame);
+	const int countBeforeBaseline= calibrator.getCapturedSampleCount();
+	feedFrame(calibrator, firstFrame);
+	check(countBeforeBaseline == 0 && calibrator.getCapturedSampleCount() == 1
+			  && calibrator.getCapturedBoundingQuads().size() == 4,
+		  "a board held still across the baseline is captured, with its outline");
+
+	// The captured board has to move before it counts again
+	holdBoard(calibrator, flatPoses[0]);
+	check(calibrator.getCapturedSampleCount() == 1 && !calibrator.areCurrentImagePointsValid(),
+		  "a captured board that has not moved is not captured again");
+
+	// The same video frame passed again is read once
+	const cv::Mat secondFrame= drawBoard(flatPoses[1]);
+	feedFrame(calibrator, secondFrame);
+	for (int repeatIndex= 0; repeatIndex < 4; ++repeatIndex)
+		calibrator.update(frameSequence - 1, frameTime + repeatIndex * frameInterval, &secondFrame);
+	check(calibrator.getCapturedSampleCount() == 1, "a frame sequence number passed again is ignored");
+
+	// A jump ahead in frame time leaves nothing recent to compare against
+	frameTime+= 1.0;
+	feedFrame(calibrator, secondFrame);
+	const int countAfterJump= calibrator.getCapturedSampleCount();
+	feedFrame(calibrator, secondFrame);
+	feedFrame(calibrator, secondFrame);
+	check(countAfterJump == 1 && calibrator.getCapturedSampleCount() == 2,
+		  "a jump ahead in frame time starts the comparison over");
+
+	// A stream that restarts earlier in time is picked up from there
+	frameTime-= 50.0;
+	holdBoard(calibrator, flatPoses[2]);
+	check(calibrator.getCapturedSampleCount() == 3, "a frame time that runs backwards starts the comparison over");
+
+	// Flat boards fill their quota, and then only a tilted board is taken
+	for (size_t poseIndex= 3; poseIndex < flatPoses.size(); ++poseIndex)
+		holdBoard(calibrator, flatPoses[poseIndex]);
+	const int flatQuota= sampleCount - MonoLensDistortionCalibrator::k_minTiltedSampleCount;
+	const bool bFlatQuotaFilled=
+		calibrator.getCapturedSampleCount() == flatQuota && calibrator.getTiltedSampleCount() == 0;
+	holdBoard(calibrator, {cv::Vec3d(0.0, 0.0, 0.0), cv::Vec3d(0.0, 0.0, boardDistanceMM)});
+	check(bFlatQuotaFilled && calibrator.getCapturedSampleCount() == flatQuota && calibrator.wantsTiltedSample(),
+		  "once the flat quota is full a flat board is refused and a tilted one is asked for");
+	holdBoard(calibrator, tiltedPoses[0]);
+	check(calibrator.getCapturedSampleCount() == flatQuota + 1 && calibrator.getTiltedSampleCount() == 1
+			  && !calibrator.wantsTiltedSample(),
+		  "a tilted board is taken after the flat quota is full");
+	for (size_t poseIndex= 1; poseIndex < tiltedPoses.size(); ++poseIndex)
+		holdBoard(calibrator, tiltedPoses[poseIndex]);
+	check(calibrator.hasSampledAllCalibrationPatterns() && calibrator.computeCalibrationProgress() == 1.f
+			  && (int)calibrator.getCapturedBoundingQuads().size() == 4 * sampleCount,
+		  "twelve captures complete the set");
+
+	// The set solves to the lens the frames were drawn through
+	MikanMonoIntrinsics solvedIntrinsics;
+	check(solve(calibrator) && !calibrator.wantsReplacementSamples() && calibrator.getDroppedSampleCount() == 0
+			  && calibrator.getCameraCalibration(&solvedIntrinsics)
+			  && is_double_nearly_equal(solvedIntrinsics.distorted_camera_matrix.x0, trueFocal, 0.02 * trueFocal)
+			  && calibrator.getReprojectionError() < 1.f,
+		  "a full capture set solves to the focal length the frames were drawn with");
+
+	// The capture set file holds the views the solve ran on
+	const std::filesystem::path captureSetPath=
+		std::filesystem::temp_directory_path() / "mikan_common_standalone" / "capture_set.json";
+	bool bCaptureSetRead= false;
+	if (calibrator.writeCaptureSet(captureSetPath))
+	{
+		std::ifstream captureSetFile(captureSetPath);
+		const nlohmann::json captureSet= nlohmann::json::parse(captureSetFile, nullptr, false);
+		bCaptureSetRead= captureSet.is_object() && captureSet.value("width", 0) == frameWidth
+						 && captureSet.value("height", 0) == frameHeight && captureSet.value("solved", false)
+						 && captureSet["views"].size() == (size_t)sampleCount && captureSet["droppedViews"].empty()
+						 && captureSet["views"][0]["points"].size() == 70 && captureSet["boardPoints"].size() == 70;
+	}
+	check(bCaptureSetRead, "the capture set file holds the frame size, the board and each view the solve ran on");
+
+	// A reset leaves a calibrator that captures again
+	calibrator.resetCalibrationState();
+	const bool bResetEmpty= calibrator.getCapturedSampleCount() == 0 && !calibrator.getIsCameraCalibrationComplete()
+							&& calibrator.getCapturedBoundingQuads().empty();
+	holdBoard(calibrator, flatPoses[4]);
+	check(bResetEmpty && calibrator.getCapturedSampleCount() == 1,
+		  "a reset after a solve clears the set and the calibrator captures again");
+
+	// A view whose corners do not fit the rest is dropped, and its replacement
+	// completes the set. The view is a board bent as no lens would bend it.
+	MonoLensDistortionCalibrator outlierCalibrator(frameWidth, frameHeight, pattern, sampleCount);
+	holdBoard(outlierCalibrator, flatPoses[0]);
+	{
+		const cv::Mat straightFrame= drawBoard(flatPoses[1]);
+		cv::Mat bendX(straightFrame.size(), CV_32FC1);
+		cv::Mat bendY(straightFrame.size(), CV_32FC1);
+		for (int y= 0; y < straightFrame.rows; ++y)
+		{
+			for (int x= 0; x < straightFrame.cols; ++x)
+			{
+				bendX.at<float>(y, x)= (float)x + 6.f * sinf((float)y / 40.f);
+				bendY.at<float>(y, x)= (float)y + 6.f * sinf((float)x / 40.f);
+			}
+		}
+		cv::Mat bentFrame;
+		cv::remap(straightFrame, bentFrame, bendX, bendY, cv::INTER_LINEAR, cv::BORDER_CONSTANT, cv::Scalar(255));
+		for (int frameIndex= 0; frameIndex < 3; ++frameIndex)
+			feedFrame(outlierCalibrator, bentFrame);
+	}
+	for (size_t poseIndex= 2; poseIndex < flatPoses.size(); ++poseIndex)
+		holdBoard(outlierCalibrator, flatPoses[poseIndex]);
+	for (const BoardPose& pose : tiltedPoses)
+		holdBoard(outlierCalibrator, pose);
+	const bool bOutlierSetFull= outlierCalibrator.hasSampledAllCalibrationPatterns();
+	check(bOutlierSetFull && solve(outlierCalibrator) && outlierCalibrator.wantsReplacementSamples()
+			  && outlierCalibrator.getDroppedSampleCount() == 1
+			  && outlierCalibrator.getCapturedSampleCount() == sampleCount - 1
+			  && !outlierCalibrator.getCameraCalibration(&solvedIntrinsics),
+		  "a view that does not fit the rest is dropped and the calibrator asks for a replacement");
+	outlierCalibrator.resumeCapture();
+	holdBoard(outlierCalibrator, flatPoses[1]);
+	check(outlierCalibrator.hasSampledAllCalibrationPatterns() && solve(outlierCalibrator)
+			  && !outlierCalibrator.wantsReplacementSamples()
+			  && outlierCalibrator.getCameraCalibration(&solvedIntrinsics)
+			  && is_double_nearly_equal(solvedIntrinsics.distorted_camera_matrix.x0, trueFocal, 0.02 * trueFocal),
+		  "a replacement for the dropped view completes the set and it solves");
+}
 } // namespace
 
 int main(int argc, char** argv)
@@ -1163,6 +1395,7 @@ int main(int argc, char** argv)
 	checkOpenCVGlue();
 	checkCameraMath();
 	checkPatternFinders();
+	checkLensCalibrator();
 	if (bListDevices)
 		listDevices();
 

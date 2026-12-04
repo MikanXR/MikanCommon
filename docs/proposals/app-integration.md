@@ -323,6 +323,34 @@ The bounding quad of a whole ChArUco board is the one difference in what MikanXR
 
 MikanTrack's switch replayed a recorded intrinsics capture through `--replay-intrinsics` before and after, with the same log and a byte-identical capture set, and its self-tests pass on both sides of it. MikanXR's switch ran its partial board, tracker pose, hand-eye and marker alignment tests, and the editor to its lens calibration stage on a file video source, where the stage waited for a board with no error logged. No finder was run against a camera with a printed board or marker in either application, and MikanXR's overlay drawing was not looked at on screen.
 
+## Lens calibrator slice
+
+`MonoLensDistortionCalibrator` joins the `CALIBRATION` set. It is the last source the two applications duplicated.
+
+The shared class is MikanTrack's, which holds no application types: it is built from a frame size and a pattern description, and is handed each grayscale frame with its sequence number and capture time. It captures a pattern once it is held still in a new place, asks for tilted views once its quota of flat ones is full, solves on a thread of its own, drops the views that do not fit the rest and asks for their replacements, and writes the capture set as JSON. MikanXR's class captured on a key press and had none of that.
+
+Writing the capture set brings nlohmann json into the set's contract. Both applications vendor it, at different releases, so the standalone build fetches both and gives each shape its own, as it does for GLM.
+
+Two changes went in with the move:
+
+- The reset now waits for its solve. It set the worker thread's pointer to null without joining it, so a reset after a failed solve left the thread object behind, and a reset during a solve left the worker writing the state the reset had cleared. Neither application offers a reset while a solve runs, so the wait returns at once.
+
+- A read of the captured views' bounding quads, which MikanXR draws as outlines of the boards taken so far.
+
+MikanXR:
+
+- delete `MonoLensDistortionCalibrator` from `src/Editor/Calibration`
+- `AppStage_MonoLensCalibration` holds the shared class, builds its pattern description from the project's marker settings, and hands it each frame the distortion view reads
+- the stage captures automatically only. Capture on SPACE, the `capture` command, the `get_image_point_stability` command and the `image_point_stability_changed` event go.
+- the stage asks for 10 pixels of movement between captures, the shared default, where it asked for 100
+- the stage's panel shows the captured and tilted counts, how still the board is held, the prompt for a tilted view and the number of views dropped
+
+MikanTrack:
+
+- delete `MonoLensDistortionCalibrator` from `src/Calibration`
+
+The standalone check draws a ChArUco board through a pinhole lens at twelve poses and feeds the frames to a calibrator: the hold-still gate, a repeated frame, a jump and a step back in frame time, the separation between captures, the tilt quota, the solve against the lens the frames were drawn with, the capture set file, and a reset. A second calibrator is given one view bent as no lens would bend it, which the solve drops, and the replacement completes the set.
+
 ## Still open
 
 - No V4L2 camera has been opened through the shared backend.
@@ -342,15 +370,7 @@ MikanTrack's switch replayed a recorded intrinsics capture through `--replay-int
 
 ## Later slices
 
-One slice is left: `MonoLensDistortionCalibrator`. These decisions are made for it:
-
-- The shared calibrator is MikanTrack's, which has no application types.
-
-- MikanXR's lens calibration stage adopts it together with its steadiness gate, tilt quota and outlier rejection, so that stage's behavior and text change.
-
-- MikanXR's stage captures automatically only, as the shared calibrator does once a board is held still in a new place. Capture on SPACE and the stage's `capture` command go.
-
-Not planned to move:
+No slice is left. Not planned to move:
 
 - `CVVideoFrameProcessor` stays in each application. The two share a name and little else: MikanXR's is a set of buffers its distortion view drives, and MikanTrack's owns its undistortion maps and builds them from intrinsics.
 

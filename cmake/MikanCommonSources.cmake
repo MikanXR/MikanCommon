@@ -41,9 +41,10 @@
 #              intrinsics types by their fields, and the matrix types as
 #              column-major arrays of their component type. Like APP, the set compiles into the application
 #              itself and exports nothing.
-#   CALIBRATION  the OPENCV set and all it needs, and OpenCV's objdetect and imgproc
-#              modules linked. Like OPENCV, the set compiles into the application
-#              itself and exports nothing.
+#   CALIBRATION  the OPENCV set and all it needs, OpenCV's objdetect and imgproc
+#              modules linked, and nlohmann json 3.11 or later on the include path
+#              as nlohmann/json.hpp. Like OPENCV, the set compiles into the
+#              application itself and exports nothing.
 #   WMFVIDEO   the UTILITY, COREAPP and VIDEO include folders
 #   V4L2VIDEO  find_package(JPEG REQUIRED) before it links MIKAN_COMMON_V4L2VIDEO_LIBS,
 #              plus the COREAPP and VIDEO include folders
@@ -118,20 +119,22 @@ set(MIKAN_COMMON_OPENCV_SOURCES
 	"${MIKAN_COMMON_OPENCV_INCLUDE_DIR}/MathOpenCV.cpp"
 	"${MIKAN_COMMON_OPENCV_INCLUDE_DIR}/MathTypeConversion.cpp")
 
-# -- Calibration (pattern finders) ---------------------------------------------
+# -- Calibration (pattern finders, lens calibrator) ----------------------------
 set(MIKAN_COMMON_CALIBRATION_INCLUDE_DIR "${MIKAN_COMMON_ROOT_DIR}/src/Calibration")
 set(MIKAN_COMMON_CALIBRATION_HEADERS
 	"${MIKAN_COMMON_CALIBRATION_INCLUDE_DIR}/CalibrationPatternFinder.h"
 	"${MIKAN_COMMON_CALIBRATION_INCLUDE_DIR}/CalibrationPatternFinder_Aruco.h"
 	"${MIKAN_COMMON_CALIBRATION_INCLUDE_DIR}/CalibrationPatternFinder_Charuco.h"
 	"${MIKAN_COMMON_CALIBRATION_INCLUDE_DIR}/CalibrationPatternFinder_Chessboard.h"
-	"${MIKAN_COMMON_CALIBRATION_INCLUDE_DIR}/CalibrationPatternTypes.h")
+	"${MIKAN_COMMON_CALIBRATION_INCLUDE_DIR}/CalibrationPatternTypes.h"
+	"${MIKAN_COMMON_CALIBRATION_INCLUDE_DIR}/MonoLensDistortionCalibrator.h")
 set(MIKAN_COMMON_CALIBRATION_SOURCES
 	${MIKAN_COMMON_CALIBRATION_HEADERS}
 	"${MIKAN_COMMON_CALIBRATION_INCLUDE_DIR}/CalibrationPatternFinder.cpp"
 	"${MIKAN_COMMON_CALIBRATION_INCLUDE_DIR}/CalibrationPatternFinder_Aruco.cpp"
 	"${MIKAN_COMMON_CALIBRATION_INCLUDE_DIR}/CalibrationPatternFinder_Charuco.cpp"
-	"${MIKAN_COMMON_CALIBRATION_INCLUDE_DIR}/CalibrationPatternFinder_Chessboard.cpp")
+	"${MIKAN_COMMON_CALIBRATION_INCLUDE_DIR}/CalibrationPatternFinder_Chessboard.cpp"
+	"${MIKAN_COMMON_CALIBRATION_INCLUDE_DIR}/MonoLensDistortionCalibrator.cpp")
 
 # -- Video (device interfaces, headers only) ----------------------------------
 set(MIKAN_COMMON_VIDEO_INCLUDE_DIR "${MIKAN_COMMON_ROOT_DIR}/src/Video")
