@@ -1,6 +1,6 @@
 # Proposal: switch MikanXR and MikanTrack to MikanCommon
 
-Status: carried out. Both applications have dropped their copies and compile these files from this repo, pinned at `c7d851da`. Each slice moved the pin in both:
+Status: carried out. Both applications have dropped their copies and compile these files from this repo, pinned at `2e33feed`. Each slice moved the pin in both:
 
 - the first switch, at `491de05e`: [MikanXR/MikanXR#143](https://github.com/MikanXR/MikanXR/pull/143) and [MikanXR/MikanTrack#32](https://github.com/MikanXR/MikanTrack/pull/32)
 - the [math slice](#math-slice), at `1d709f03`: [MikanXR/MikanXR#149](https://github.com/MikanXR/MikanXR/pull/149) and [MikanXR/MikanTrack#34](https://github.com/MikanXR/MikanTrack/pull/34)
@@ -8,8 +8,9 @@ Status: carried out. Both applications have dropped their copies and compile the
 - the [FrameTimer slice](#frametimer-slice), at `319975ec`: [MikanXR/MikanXR#153](https://github.com/MikanXR/MikanXR/pull/153) and [MikanXR/MikanTrack#36](https://github.com/MikanXR/MikanTrack/pull/36)
 - the [Automation slice](#automation-slice), at `b0187f18`: [MikanXR/MikanXR#154](https://github.com/MikanXR/MikanXR/pull/154) and [MikanXR/MikanTrack#37](https://github.com/MikanXR/MikanTrack/pull/37)
 - the [OpenCV glue slice](#opencv-glue-slice), at `c7d851da`: [MikanXR/MikanXR#156](https://github.com/MikanXR/MikanXR/pull/156) and [MikanXR/MikanTrack#38](https://github.com/MikanXR/MikanTrack/pull/38)
+- the [CameraMath slice](#cameramath-slice), at `2e33feed`: [MikanXR/MikanXR#157](https://github.com/MikanXR/MikanXR/pull/157) and [MikanXR/MikanTrack#39](https://github.com/MikanXR/MikanTrack/pull/39)
 
-All twelve are merged. The sections below are the plan as written, corrected where the work went differently. [Still open](#still-open) lists what was not checked.
+All fourteen are merged. The sections below are the plan as written, corrected where the work went differently. [Still open](#still-open) lists what was not checked.
 
 The merged files were built from MikanXR `039d1708` and MikanTrack `66271429`, then brought level with MikanXR `8b51de56`. MikanTrack had no changes to carry at that point. A change to a moved file in either application after those commits has to be carried into MikanCommon before that application switches.
 
@@ -282,6 +283,12 @@ MikanTrack:
 
 The standalone check solves a synthetic lens from whole boards, from partial boards and with one corrupted view, recovers known poses through both pose solves, and pins the default intrinsics' layout and the projection's row flip.
 
+One fix went in beyond the merge. The lens solve caught `cv::Exception*`, and OpenCV throws by value, so the handler never matched and an OpenCV error in the solve ended the process in both applications. It now catches by reference, with the initial guess inside the same try, since `initCameraMatrix2D` throws too. The standalone check feeds it a board that is not flat and expects a failure.
+
+MikanTrack's switch replayed a recorded intrinsics capture through `--replay-intrinsics` before and after, with the same solve and a byte-identical capture set. MikanXR's switch ran its calibration, marker alignment and file video source tests, which call these functions, and the editor to its Compositor stage. MikanXR's lens calibration stage was not run with a camera and a board, so the behavior change there is covered by the standalone check and not by a run of the stage.
+
+MikanXR's unity batches moved again. Six editor sources had been calling `memcpy` and its relatives without `<cstring>`, which gcc rejected for the first one it reached. All six include it now.
+
 ## Still open
 
 - No V4L2 camera has been opened through the shared backend.
@@ -289,6 +296,7 @@ The standalone check solves a synthetic lens from whole boards, from partial boa
 - MikanTrack's release configuration under Visual Studio 2026 has not been built. A configure with Tracy off builds under Visual Studio 2022.
 - No Tracy capture has been taken from a Linux build of either application. MikanXR's Linux CI builds with Tracy off.
 - MikanXR's ARKit debug channel has not carried a phone's connection over the shared socket. Only its listen scope was confirmed.
+- MikanXR's lens calibration stage has not been run against a camera since it took the shared lens solve.
 - The auto exposure turn-off was seen only on cameras that already had the control off.
 
 ## Open questions
