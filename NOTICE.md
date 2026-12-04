@@ -22,6 +22,8 @@ The pattern finders in the `CALIBRATION` set merge MikanTrack's at `4adcc34` wit
 
 `MonoLensDistortionCalibrator` in the `CALIBRATION` set is MikanTrack's at `1b8473c`, with a reset that waits for its solve and a read of the captured views' outlines added. MikanXR's calibrator at `f9327428`, which captured on a key press from its distortion view, contributed nothing to it and is replaced by it.
 
+`HashUtils` in the `UTILITY` set is MikanXR's at `9aafd8c5`, with its two platform bodies folded into one hasher and a hash of a buffer in memory added, which is what MikanTrack hashes a loaded avatar with.
+
 ## Adapted third-party code
 
 - `src/WMFVideo/WMFDeviceList.cpp`: device enumeration adapted from Evgeny Pereguda's CodeProject article "Capturing Video from Web-camera on Windows 7 and 8 by using Media Foundation" (https://www.codeproject.com/Tips/559437/Capturing-Video-from-Web-camera-on-Windows-and-by). The file header names it.

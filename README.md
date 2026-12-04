@@ -8,7 +8,7 @@ MikanCommon builds no library. MikanXR compiles these files into `MikanUtility.d
 
 | Set | Folder | Contents |
 |---|---|---|
-| `UTILITY` | `src/Utility` | `OSUtils`, `PathUtils`, `StringUtils`, `UsbDeviceIds`, `MemoryUtils.h` |
+| `UTILITY` | `src/Utility` | `HashUtils`, `OSUtils`, `PathUtils`, `StringUtils`, `UsbDeviceIds`, `MemoryUtils.h` |
 | `COREAPP` | `src/CoreApp` | `Logger`, `ThreadUtils`, `WorkerThread`, `MikanProfiler.h` |
 | `MATH` | `src/Math` | `MathUtility`, `MathGLM`, `Transform.h`: scalar helpers, GLM vector, quaternion and matrix helpers, and the `GlmTransform` class |
 | `APP` | `src/App` | `FrameTimer`, the frame cap of an application's main loop. `AutomationProtocol` and `AutomationSocket`, the text command channel's framing and its one-client TCP line socket |
@@ -18,9 +18,9 @@ MikanCommon builds no library. MikanXR compiles these files into `MikanUtility.d
 | `WMFVIDEO` | `src/WMFVideo` | The Windows Media Foundation capture backend: device enumeration, hotplug, the source reader callback, the vendor decoder workarounds |
 | `V4L2VIDEO` | `src/V4L2Video` | The Linux V4L2 capture backend: device enumeration, hotplug, the capture stream, the Motion-JPEG decoder |
 
-`cmake/MikanCommonSources.cmake` sets three variables per set: `MIKAN_COMMON_<SET>_INCLUDE_DIR`, `MIKAN_COMMON_<SET>_HEADERS` and `MIKAN_COMMON_<SET>_SOURCES`. It also sets `MIKAN_COMMON_WMFVIDEO_LIBS`, the system libraries the WMF backend links, and `MIKAN_COMMON_V4L2VIDEO_LIBS`, the imported target the V4L2 backend links.
+`cmake/MikanCommonSources.cmake` sets three variables per set: `MIKAN_COMMON_<SET>_INCLUDE_DIR`, `MIKAN_COMMON_<SET>_HEADERS` and `MIKAN_COMMON_<SET>_SOURCES`. It also sets `MIKAN_COMMON_UTILITY_LIBS`, what the `UTILITY` set links, `MIKAN_COMMON_WMFVIDEO_LIBS`, the system libraries the WMF backend links, and `MIKAN_COMMON_V4L2VIDEO_LIBS`, the imported target the V4L2 backend links.
 
-Every set is defined on every platform. A consumer compiles `WMFVIDEO` on Windows and `V4L2VIDEO` on Linux. Both implement the interfaces in `VIDEO`, and the other sets compile on both platforms.
+Every set is defined on every platform. A consumer compiles `WMFVIDEO` on Windows and `V4L2VIDEO` on Linux. Both implement the interfaces in `VIDEO`, and the other sets compile on both platforms. `MIKAN_COMMON_UTILITY_LIBS` is the one variable whose value differs by platform.
 
 ## Consuming it
 
@@ -43,6 +43,8 @@ The pin is a full commit SHA, never a branch, so a build is reproducible and an 
 ### What the consuming target supplies
 
 - `MikanUtilityExport.h`, defining `MIKAN_UTILITY_FUNC(rval)` and `MIKAN_UTILITY_CLASS`, for the `UTILITY` set.
+
+- For the `UTILITY` set, `MIKAN_COMMON_UTILITY_LIBS` linked. `HashUtils` hashes through the platform's own SHA256: `bcrypt` on Windows, and OpenSSL's libcrypto on Linux, where the consuming project calls `find_package(OpenSSL REQUIRED)` first.
 
 - `MikanCoreAppExport.h`, defining `MIKAN_COREAPP_FUNC(rval)` and `MIKAN_COREAPP_CLASS`, for the `COREAPP` set.
 
@@ -103,7 +105,7 @@ cmake --build build --config RelWithDebInfo --parallel
 ctest --test-dir build -C RelWithDebInfo --output-on-failure
 ```
 
-On Linux, with a C++20 compiler, Ninja, the libjpeg development package (`libjpeg-dev` on Ubuntu) and an OpenCV built with the same compiler and C++ runtime:
+On Linux, with a C++20 compiler, Ninja, the libjpeg and OpenSSL development packages (`libjpeg-dev` and `libssl-dev` on Ubuntu) and an OpenCV built with the same compiler and C++ runtime:
 
 ```bash
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DOpenCV_DIR=<opencv install>/lib/cmake/opencv4
@@ -119,7 +121,7 @@ ctest --test-dir build --output-on-failure
 
 CI builds the Linux shape with g++ against libstdc++ and with clang against libc++.
 
-Each executable runs a few checks that need no hardware. With `--devices` it also lists the cameras the platform's backend enumerates:
+Each executable runs a few checks that need no hardware. With `--devices` it also lists the cameras the platform's backend enumerates, each with its USB ids:
 
 ```bash
 build/RelWithDebInfo/MikanCommonStandaloneLean.exe --devices

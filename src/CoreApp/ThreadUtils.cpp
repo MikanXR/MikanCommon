@@ -1,21 +1,15 @@
 // -- includes -----
 #include "ThreadUtils.h"
 
+#include <chrono>
 #include <thread>
 
 #if defined WIN32 || defined _WIN32 || defined WINCE
 #include <windows.h>
+#elif defined(__linux__)
+#include <cstdio>
 
-#else
-#include <sys/time.h>
-#include <sys/types.h>
-#include <sys/stat.h>
-
-#if defined __MACH__ && defined __APPLE__
-#include <mach/mach.h>
-#include <mach/mach_time.h>
-#endif
-#define MILLISECONDS_TO_NANOSECONDS 1000000
+#include <pthread.h>
 #endif
 
 // -- public methods -----
@@ -56,11 +50,20 @@ void setCurrentThreadName(const char* thread_name)
 	{
 	}
 }
-#else
+#elif defined(__linux__)
 void setCurrentThreadName(const char* threadName)
 {
-	// Not sure how to implement this on linux/osx, so left empty...
+	if (threadName == nullptr)
+		return;
+
+	// The kernel holds 15 characters and refuses a longer name outright, so a
+	// long one is cut to fit
+	char kernelName[16];
+	snprintf(kernelName, sizeof(kernelName), "%s", threadName);
+	pthread_setname_np(pthread_self(), kernelName);
 }
+#else
+void setCurrentThreadName(const char* threadName) {}
 #endif
 
 void sleepMilliseconds(int milliseconds)
@@ -68,10 +71,8 @@ void sleepMilliseconds(int milliseconds)
 #ifdef _MSC_VER
 	Sleep(milliseconds);
 #else
-	struct timespec req= {0};
-	req.tv_sec= 0;
-	req.tv_nsec= milliseconds * MILLISECONDS_TO_NANOSECONDS;
-	nanosleep(&req, (struct timespec*)NULL);
+	if (milliseconds > 0)
+		std::this_thread::sleep_for(std::chrono::milliseconds(milliseconds));
 #endif
 }
 }; // namespace ThreadUtils

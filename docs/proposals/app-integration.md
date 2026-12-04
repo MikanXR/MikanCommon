@@ -122,11 +122,13 @@ What MikanCommon supplies on Linux:
 
 - The POSIX branches of `PathUtils`, `StringUtils`, `OSUtils`, `ThreadUtils`, `Logger` and `AutomationSocket`, which MikanXR already runs on Linux.
 
+- `HashUtils`, for the SHA256 of a loaded avatar, which MikanTrack computed through bcrypt alone. It links OpenSSL's libcrypto on Linux.
+
+- USB vendor and product ids for a V4L2 device. `parseUsbDeviceIds` reads them from sysfs for a video node's path, so `WebcamIntrinsicsTable` matches a camera on Linux through the call it already makes.
+
 - `MikanProfiler.h`. This repo's CI compiles it with the Tracy client on Linux, under gcc and under clang with libc++, in the automatic lifetime MikanTrack uses.
 
 What it does not supply:
-
-- USB vendor and product ids for a V4L2 device. See the open questions.
 
 - A UDP socket. MikanTrack's `UdpSocket` already carries POSIX branches.
 
@@ -368,10 +370,9 @@ One thing turned up in MikanXR's stage and was left: its restart turns grayscale
 - MikanXR's lens calibration stage has run once with a board since it took the shared calibrator: on Linux, a C920 at 1024 by 576 captured its twelve boards and solved to a 69.6 degree horizontal field of view, against the 70.4 the camera is rated at, with no view dropped, and its captured outlines and tilt prompt worked. The stage has not been run on Windows, and a solve that drops a view has not been seen in it. The run also showed a fault that predates the switch: the stage finds no board until its preview is set to grayscale, because MikanXR's distortion view filled the grayscale buffer only in that display mode. The view now fills it in every mode, and a capture in the color preview has not been seen since. MikanTrack's intrinsics wizard has not been run on a live camera since its switch.
 - Of the shared pattern finders, only the ChArUco finder has been run against a camera, in the lens calibration run above. The ArUco and chessboard finders have not. MikanXR's ChArUco overlay was seen working in that run, and its ArUco overlay has not been looked at since `VideoFramePatternFinder` took over drawing them.
 - The auto exposure turn-off was seen only on cameras that already had the control off.
+- The sysfs read of a V4L2 device's USB ids has run on two cameras, a C920 and a laptop's built-in webcam, through the standalone check's `--devices` pass. Neither application has matched a camera through it yet.
 
 ## Open questions
-
-- How MikanTrack reads USB vendor and product ids on Linux. `WebcamIntrinsicsTable` keys on them through `parseUsbDeviceIds`, which reads the Windows symbolic link form. A V4L2 device path does not carry the ids. They are in sysfs beside the video node, so a Linux lookup would sit next to `parseUsbDeviceIds` or in the V4L2 device list.
 
 - Whether the standalone check stays a single executable with a few assertions or grows into this repo's unit tests. MikanXR's and MikanTrack's own tests cover the moved code today.
 
@@ -387,4 +388,4 @@ No slice is left. Not planned to move:
 
 - `CrashHandler` stays in MikanXR. It writes minidumps through dbghelp on Windows and Breakpad on Linux. MikanTrack has no crash handler, so moving it would add a Breakpad dependency with no second consumer.
 
-- `HttpDownloader`, `HashUtils` and `DirectoryWatcher` have Windows and POSIX implementations in MikanXR, and MikanTrack uses none of them.
+- `HttpDownloader` and `DirectoryWatcher` have Windows and POSIX implementations in MikanXR, and MikanTrack uses neither. `HashUtils` was in this list until MikanTrack's Linux port needed a SHA256 off Windows, and it moved then.
