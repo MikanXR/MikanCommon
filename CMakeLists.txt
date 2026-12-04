@@ -80,6 +80,44 @@ if(OpenCV_VERSION VERSION_LESS 4.7)
 	message(FATAL_ERROR "The OPENCV set needs OpenCV 4.7 or later, found ${OpenCV_VERSION}")
 endif()
 
+# The ONNX set compiles against an ONNX Runtime 1.20 package folder in the
+# layout both applications' setup scripts leave in deps/onnxruntime: the
+# headers under build/native/include and the library under
+# runtimes/<platform>/native. On Windows it is the DirectML package. Without a
+# folder named the set is left out, since nothing else in this build needs
+# ONNX Runtime.
+set(MIKAN_COMMON_ONNXRUNTIME_DIR "" CACHE PATH
+	"ONNX Runtime package folder the ONNX set compiles against. Empty leaves the set out")
+set(MIKAN_COMMON_STANDALONE_ONNX OFF)
+if(MIKAN_COMMON_ONNXRUNTIME_DIR)
+	file(TO_CMAKE_PATH "${MIKAN_COMMON_ONNXRUNTIME_DIR}" MIKAN_COMMON_ONNXRUNTIME_ROOT)
+	set(MIKAN_COMMON_ONNXRUNTIME_INCLUDE_DIR "${MIKAN_COMMON_ONNXRUNTIME_ROOT}/build/native/include")
+	set(MIKAN_COMMON_ONNXRUNTIME_REQUIRED_FILES "${MIKAN_COMMON_ONNXRUNTIME_INCLUDE_DIR}/onnxruntime_cxx_api.h")
+	if(WIN32)
+		set(MIKAN_COMMON_ONNXRUNTIME_LIB_DIR "${MIKAN_COMMON_ONNXRUNTIME_ROOT}/runtimes/win-x64/native")
+		set(MIKAN_COMMON_ONNXRUNTIME_LIBRARY "${MIKAN_COMMON_ONNXRUNTIME_LIB_DIR}/onnxruntime.lib")
+		set(MIKAN_COMMON_ONNXRUNTIME_RUNTIME "${MIKAN_COMMON_ONNXRUNTIME_LIB_DIR}/onnxruntime.dll")
+		list(APPEND MIKAN_COMMON_ONNXRUNTIME_REQUIRED_FILES "${MIKAN_COMMON_ONNXRUNTIME_INCLUDE_DIR}/dml_provider_factory.h")
+	else()
+		set(MIKAN_COMMON_ONNXRUNTIME_LIB_DIR "${MIKAN_COMMON_ONNXRUNTIME_ROOT}/runtimes/linux-x64/native")
+		set(MIKAN_COMMON_ONNXRUNTIME_LIBRARY "${MIKAN_COMMON_ONNXRUNTIME_LIB_DIR}/libonnxruntime.so")
+		# The library's soname, which is the name the checks ask the loader for.
+		# The package ships the bare name alone, and a setup script adds the link.
+		set(MIKAN_COMMON_ONNXRUNTIME_RUNTIME "${MIKAN_COMMON_ONNXRUNTIME_LIB_DIR}/libonnxruntime.so.1")
+	endif()
+	list(APPEND MIKAN_COMMON_ONNXRUNTIME_REQUIRED_FILES
+		"${MIKAN_COMMON_ONNXRUNTIME_LIBRARY}" "${MIKAN_COMMON_ONNXRUNTIME_RUNTIME}")
+	foreach(onnxruntime_file ${MIKAN_COMMON_ONNXRUNTIME_REQUIRED_FILES})
+		if(NOT EXISTS "${onnxruntime_file}")
+			message(FATAL_ERROR "MIKAN_COMMON_ONNXRUNTIME_DIR names no ONNX Runtime package this build can use: ${onnxruntime_file} is missing")
+		endif()
+	endforeach()
+	set(MIKAN_COMMON_STANDALONE_ONNX ON)
+	message(STATUS "ONNX set: compiled against the ONNX Runtime in ${MIKAN_COMMON_ONNXRUNTIME_ROOT}")
+else()
+	message(STATUS "ONNX set: left out, since MIKAN_COMMON_ONNXRUNTIME_DIR names no ONNX Runtime package")
+endif()
+
 set(MIKAN_COMMON_STANDALONE_DIR "${CMAKE_CURRENT_LIST_DIR}/standalone")
 file(GLOB MIKAN_COMMON_STANDALONE_SRC
 	"${MIKAN_COMMON_STANDALONE_DIR}/*.h"
@@ -143,6 +181,23 @@ function(mikan_common_add_standalone target)
 		target_sources(${target} PRIVATE ${MIKAN_COMMON_V4L2VIDEO_SOURCES})
 		target_include_directories(${target} PRIVATE ${MIKAN_COMMON_V4L2VIDEO_INCLUDE_DIR})
 		target_link_libraries(${target} PRIVATE ${MIKAN_COMMON_V4L2VIDEO_LIBS} Threads::Threads ${CMAKE_DL_LIBS})
+	endif()
+
+	if(MIKAN_COMMON_STANDALONE_ONNX)
+		target_sources(${target} PRIVATE ${MIKAN_COMMON_ONNX_SOURCES})
+		target_include_directories(${target} PRIVATE ${MIKAN_COMMON_ONNX_INCLUDE_DIR})
+		target_include_directories(${target} SYSTEM PRIVATE ${MIKAN_COMMON_ONNXRUNTIME_INCLUDE_DIR})
+		target_link_libraries(${target} PRIVATE ${MIKAN_COMMON_ONNXRUNTIME_LIBRARY} ${MIKAN_COMMON_ONNX_LIBS})
+		target_compile_definitions(${target} PRIVATE MIKAN_COMMON_STANDALONE_ONNX)
+		# Windows carries an onnxruntime.dll of its own in the system folder, which the
+		# loader finds before any folder on the path, so the package's copy goes beside
+		# the executable. On Linux the folder of a library linked by path is on the
+		# build run path.
+		if(WIN32)
+			add_custom_command(TARGET ${target} POST_BUILD
+				COMMAND ${CMAKE_COMMAND} -E copy_if_different "${MIKAN_COMMON_ONNXRUNTIME_RUNTIME}" $<TARGET_FILE_DIR:${target}>
+				VERBATIM)
+		endif()
 	endif()
 endfunction()
 

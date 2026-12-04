@@ -8,7 +8,7 @@ MikanCommon builds no library. MikanXR compiles these files into `MikanUtility.d
 
 | Set | Folder | Contents |
 |---|---|---|
-| `UTILITY` | `src/Utility` | `HashUtils`, `OSUtils`, `PathUtils`, `StringUtils`, `UsbDeviceIds`, `MemoryUtils.h` |
+| `UTILITY` | `src/Utility` | `CudaDriverUtils`, `HashUtils`, `OSUtils`, `PathUtils`, `StringUtils`, `UsbDeviceIds`, `MemoryUtils.h` |
 | `COREAPP` | `src/CoreApp` | `Logger`, `ThreadUtils`, `WorkerThread`, `MikanProfiler.h` |
 | `MATH` | `src/Math` | `MathUtility`, `MathGLM`, `Transform.h`: scalar helpers, GLM vector, quaternion and matrix helpers, and the `GlmTransform` class |
 | `APP` | `src/App` | `FrameTimer`, the frame cap of an application's main loop. `AutomationProtocol` and `AutomationSocket`, the text command channel's framing and its one-client TCP line socket |
@@ -17,10 +17,16 @@ MikanCommon builds no library. MikanXR compiles these files into `MikanUtility.d
 | `VIDEO` | `src/Video` | The video device interfaces: `IVideoDevice.h`, `IUsbVideoDevice.h`, `IUsbVideoDeviceManager.h` |
 | `WMFVIDEO` | `src/WMFVideo` | The Windows Media Foundation capture backend: device enumeration, hotplug, the source reader callback, the vendor decoder workarounds |
 | `V4L2VIDEO` | `src/V4L2Video` | The Linux V4L2 capture backend: device enumeration, hotplug, the capture stream, the Motion-JPEG decoder |
+| `ONNX` | `src/Onnx` | `OnnxProviders`, the GPU execution provider an application's ONNX Runtime sessions try first: DirectML on the high-performance adapter on Windows, CUDA on Linux. It names the provider, attaches it to a session's options with the options it requires, and asks whether it attaches on this machine |
 
-`cmake/MikanCommonSources.cmake` sets three variables per set: `MIKAN_COMMON_<SET>_INCLUDE_DIR`, `MIKAN_COMMON_<SET>_HEADERS` and `MIKAN_COMMON_<SET>_SOURCES`. It also sets `MIKAN_COMMON_UTILITY_LIBS`, what the `UTILITY` set links, `MIKAN_COMMON_WMFVIDEO_LIBS`, the system libraries the WMF backend links, and `MIKAN_COMMON_V4L2VIDEO_LIBS`, the imported target the V4L2 backend links.
+`cmake/MikanCommonSources.cmake` sets three variables per set: `MIKAN_COMMON_<SET>_INCLUDE_DIR`, `MIKAN_COMMON_<SET>_HEADERS` and `MIKAN_COMMON_<SET>_SOURCES`. It also sets the libraries some sets link:
 
-Every set is defined on every platform. A consumer compiles `WMFVIDEO` on Windows and `V4L2VIDEO` on Linux. Both implement the interfaces in `VIDEO`, and the other sets compile on both platforms. `MIKAN_COMMON_UTILITY_LIBS` is the one variable whose value differs by platform.
+- `MIKAN_COMMON_UTILITY_LIBS`, what the `UTILITY` set links
+- `MIKAN_COMMON_WMFVIDEO_LIBS`, the system libraries the WMF backend links
+- `MIKAN_COMMON_V4L2VIDEO_LIBS`, the imported target the V4L2 backend links
+- `MIKAN_COMMON_ONNX_LIBS`, the system library the `ONNX` set links
+
+Every set is defined on every platform. A consumer compiles `WMFVIDEO` on Windows and `V4L2VIDEO` on Linux. Both implement the interfaces in `VIDEO`, and the other sets compile on both platforms. `MIKAN_COMMON_UTILITY_LIBS` and `MIKAN_COMMON_ONNX_LIBS` are the variables whose values differ by platform.
 
 ## Consuming it
 
@@ -44,7 +50,7 @@ The pin is a full commit SHA, never a branch, so a build is reproducible and an 
 
 - `MikanUtilityExport.h`, defining `MIKAN_UTILITY_FUNC(rval)` and `MIKAN_UTILITY_CLASS`, for the `UTILITY` set.
 
-- For the `UTILITY` set, `MIKAN_COMMON_UTILITY_LIBS` linked. `HashUtils` hashes through the platform's own SHA256: `bcrypt` on Windows, and OpenSSL's libcrypto on Linux, where the consuming project calls `find_package(OpenSSL REQUIRED)` first.
+- For the `UTILITY` set, `MIKAN_COMMON_UTILITY_LIBS` linked. `HashUtils` hashes through the platform's own SHA256: `bcrypt` on Windows, and OpenSSL's libcrypto on Linux, where the consuming project calls `find_package(OpenSSL REQUIRED)` first. On Linux the variable also names the dynamic loader, which `CudaDriverUtils` opens the NVIDIA driver library through.
 
 - `MikanCoreAppExport.h`, defining `MIKAN_COREAPP_FUNC(rval)` and `MIKAN_COREAPP_CLASS`, for the `COREAPP` set.
 
@@ -65,6 +71,10 @@ The pin is a full commit SHA, never a branch, so a build is reproducible and an 
 - The compile definitions `MIKAN_PROJECTS_FOLDER_NAME` and `MIKAN_FONT_FOLDER_NAME`, as quoted strings, on the target that compiles `PathUtils.cpp`. They name the folder under Documents that holds the application's projects and the folder under `resources` that holds its fonts. The file fails to compile without them.
 
 A target that builds a DLL makes the export macros `__declspec(dllexport)`. A target that compiles the files into an executable makes them empty. The headers under `standalone/` are the empty form.
+
+- For the `ONNX` set, the `COREAPP` and `UTILITY` include folders, the headers of ONNX Runtime 1.20 on the include path with its library linked, and `MIKAN_COMMON_ONNX_LIBS` linked: `dxgi` on Windows, which names the DirectML adapter, and the dynamic loader on Linux. On Windows the runtime is the DirectML package, which holds `dml_provider_factory.h`. On Linux the CUDA provider attaches with the GPU package and the NVIDIA libraries it loads, either beside the runtime library or in the system folders, under a driver that supports CUDA 12. With the CPU package it fails to attach. Like `APP`, the set compiles into the application itself and has no export macro.
+
+- For the `ONNX` set, a caller that handles the failure. `appendGpuProvider` throws on any failure and leaves the CPU session to the caller, built from fresh options, since a failed append can leave the options it was given half set.
 
 The `WMFVIDEO` set expects `MFStartup` to have been called by the application before the device manager starts.
 
@@ -91,10 +101,12 @@ The configure step fetches both GLM commits and both nlohmann json releases as h
 
 OpenCV is not fetched. The build links whichever OpenCV the `OpenCV_DIR` cache entry names, 4.7 or later. Either application's prebuilt Windows pack works, and `ctest` then adds the pack's DLL folder to the path of the checks. CI builds OpenCV 4.10.0, the version both applications use, as static libraries of the core, calib3d, objdetect and imgproc modules and the two more they sit on.
 
+The `ONNX` set is compiled only when the `MIKAN_COMMON_ONNXRUNTIME_DIR` cache entry names an ONNX Runtime 1.20 package folder in the layout both applications' setup scripts leave in `deps/onnxruntime`: the headers under `build/native/include` and the library under `runtimes/<platform>/native`. On Windows it is the DirectML package, and the build copies its `onnxruntime.dll` beside each executable, since Windows carries an older one of its own in the system folder. On Linux the folder holds the `libonnxruntime.so.1` link the setup scripts add. The configure step prints whether the set is compiled. With it, the checks ask whether the platform's GPU provider attaches and print the answer, and either answer passes. CI fetches the DirectML package on Windows and the CPU package on Linux, so on its runners, which have no GPU, the check sees the provider fail to attach.
+
 On Windows, with Visual Studio:
 
 ```bash
-cmake -S . -B build -A x64 -DOpenCV_DIR=D:/Github/git-MikanXR/MikanTrack/deps/opencv/build
+cmake -S . -B build -A x64 -DOpenCV_DIR=D:/Github/git-MikanXR/MikanTrack/deps/opencv/build -DMIKAN_COMMON_ONNXRUNTIME_DIR=D:/Github/git-MikanXR/MikanTrack/deps/onnxruntime
 ```
 
 ```bash
@@ -108,7 +120,7 @@ ctest --test-dir build -C RelWithDebInfo --output-on-failure
 On Linux, with a C++20 compiler, Ninja, the libjpeg and OpenSSL development packages (`libjpeg-dev` and `libssl-dev` on Ubuntu) and an OpenCV built with the same compiler and C++ runtime:
 
 ```bash
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DOpenCV_DIR=<opencv install>/lib/cmake/opencv4
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DOpenCV_DIR=<opencv install>/lib/cmake/opencv4 -DMIKAN_COMMON_ONNXRUNTIME_DIR=<application>/deps/onnxruntime
 ```
 
 ```bash
