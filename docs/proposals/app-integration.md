@@ -1,6 +1,6 @@
 # Proposal: switch MikanXR and MikanTrack to MikanCommon
 
-Status: carried out, with one pull request open. Both applications have dropped their copies and compile these files from this repo. MikanXR is pinned at `486789d9`. MikanTrack is pinned at `2e33feed` until its pattern finders pull request merges. Each slice moved the pin in both:
+Status: carried out. Both applications have dropped their copies and compile these files from this repo, pinned at `486789d9`. Each slice moved the pin in both:
 
 - the first switch, at `491de05e`: [MikanXR/MikanXR#143](https://github.com/MikanXR/MikanXR/pull/143) and [MikanXR/MikanTrack#32](https://github.com/MikanXR/MikanTrack/pull/32)
 - the [math slice](#math-slice), at `1d709f03`: [MikanXR/MikanXR#149](https://github.com/MikanXR/MikanXR/pull/149) and [MikanXR/MikanTrack#34](https://github.com/MikanXR/MikanTrack/pull/34)
@@ -11,7 +11,7 @@ Status: carried out, with one pull request open. Both applications have dropped 
 - the [CameraMath slice](#cameramath-slice), at `2e33feed`: [MikanXR/MikanXR#157](https://github.com/MikanXR/MikanXR/pull/157) and [MikanXR/MikanTrack#39](https://github.com/MikanXR/MikanTrack/pull/39)
 - the [pattern finders slice](#pattern-finders-slice), at `486789d9`: [MikanXR/MikanXR#158](https://github.com/MikanXR/MikanXR/pull/158) and [MikanXR/MikanTrack#40](https://github.com/MikanXR/MikanTrack/pull/40)
 
-Fifteen of the sixteen are merged, and MikanXR/MikanTrack#40 is open. The sections below are the plan as written, corrected where the work went differently. [Still open](#still-open) lists what was not checked.
+All sixteen are merged. The sections below are the plan as written, corrected where the work went differently. [Still open](#still-open) lists what was not checked.
 
 The merged files were built from MikanXR `039d1708` and MikanTrack `66271429`, then brought level with MikanXR `8b51de56`. MikanTrack had no changes to carry at that point. A change to a moved file in either application after those commits has to be carried into MikanCommon before that application switches.
 
