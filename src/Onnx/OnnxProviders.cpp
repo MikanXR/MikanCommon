@@ -84,10 +84,12 @@ const char* k_gpuProviderName= "CUDA";
 constexpr int k_requiredCudaDriverVersion= 12000;
 
 // The NVIDIA libraries the CUDA provider library names as its dependencies, each after
-// the ones it depends on itself
+// the ones it depends on itself. libnvrtc-builtins is not one of them: libnvrtc opens it by
+// name when it first compiles, which finds it only beside libnvrtc or already loaded.
 const char* k_cudaLibraryNames[]= {
 	"libcudart.so.12",
 	"libnvrtc.so.12",
+	"libnvrtc-builtins.so.12.4",
 	"libcublasLt.so.12",
 	"libcublas.so.12",
 	"libcurand.so.10",
@@ -102,11 +104,30 @@ const char* k_cudaLibraryNames[]= {
 	"libcudnn.so.9",
 };
 
-// Loads the NVIDIA libraries that sit beside the ONNX Runtime library. The provider library
-// carries no run path, so the loader would look for them in the system folders alone, and
-// a library already loaded under the name it asks for is what it takes. A machine where
-// they are not beside the runtime is left to the system folders, and a machine with
-// neither fails when the provider is appended.
+// Where an NVIDIA library sits for the ONNX Runtime library in runtimeDirectory: beside it,
+// which is how an app unpacked alone carries them, or in the nvidia folder beside the app's
+// own folder, which is the one copy the apps of a package share. Empty when it is in neither.
+std::filesystem::path findCudaLibrary(const std::filesystem::path& runtimeDirectory, const char* libraryName)
+{
+	const std::filesystem::path candidatePaths[]= {
+		runtimeDirectory / libraryName,
+		runtimeDirectory.parent_path() / "nvidia" / libraryName,
+	};
+	for (const std::filesystem::path& candidatePath : candidatePaths)
+	{
+		std::error_code errorCode;
+		if (std::filesystem::exists(candidatePath, errorCode))
+			return candidatePath;
+	}
+
+	return std::filesystem::path();
+}
+
+// Loads the NVIDIA libraries the app carries or shares. The provider library carries no
+// run path, so the loader would look for them in the system folders alone, and a library
+// already loaded under the name it asks for is what it takes. A machine where the app has
+// none is left to the system folders, and a machine with neither fails when the provider
+// is appended.
 void preloadCudaLibraries()
 {
 	static std::once_flag s_onceFlag;
@@ -122,9 +143,8 @@ void preloadCudaLibraries()
 						   std::filesystem::path(runtimeInfo.dli_fname).parent_path();
 					   for (const char* libraryName : k_cudaLibraryNames)
 					   {
-						   const std::filesystem::path libraryPath= runtimeDirectory / libraryName;
-						   std::error_code errorCode;
-						   if (!std::filesystem::exists(libraryPath, errorCode))
+						   const std::filesystem::path libraryPath= findCudaLibrary(runtimeDirectory, libraryName);
+						   if (libraryPath.empty())
 							   continue;
 
 						   // Never closed: the provider keeps using it for the life of the process
