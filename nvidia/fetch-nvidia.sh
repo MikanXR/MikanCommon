@@ -39,12 +39,32 @@ if [[ ! -f "${MANIFEST}" ]]; then
 	exit 1
 fi
 
-for tool in curl tar xz unzip sha256sum; do
+for tool in tar xz unzip sha256sum; do
 	if ! command -v "${tool}" > /dev/null; then
 		echo "fetch-nvidia: ${tool} is needed and is not installed" >&2
 		exit 1
 	fi
 done
+
+# Either downloader does, since a distro installs one or the other
+if command -v curl > /dev/null; then
+	DOWNLOADER="curl"
+elif command -v wget > /dev/null; then
+	DOWNLOADER="wget"
+else
+	echo "fetch-nvidia: curl or wget is needed and neither is installed" >&2
+	exit 1
+fi
+
+# download <url> <output file>
+download()
+{
+	if [[ "${DOWNLOADER}" == "curl" ]]; then
+		curl --fail --location --retry 3 --silent --show-error --output "$2" "$1"
+	else
+		wget --quiet --tries=3 --output-document="$2" "$1"
+	fi
+}
 
 mkdir -p "${DESTINATION}"
 STAGE_DIR="$(mktemp -d "${DESTINATION}/.fetch-nvidia.XXXXXX")"
@@ -66,7 +86,7 @@ while read -r sha256 size url; do
 	archive_path="${STAGE_DIR}/${archive_file}"
 
 	echo "fetch-nvidia: ${archive_name} ($((size / 1048576)) MiB)"
-	curl --fail --location --retry 3 --silent --show-error --output "${archive_path}" "${url}"
+	download "${url}" "${archive_path}"
 
 	if ! echo "${sha256}  ${archive_path}" | sha256sum --check --status; then
 		echo "fetch-nvidia: ${archive_name} does not match its sha256, so nothing is taken from it" >&2
