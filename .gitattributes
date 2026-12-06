@@ -1,2 +1,6 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# Read by a shell on Linux, where a carriage return would end up in a path or an address
+*.sh text eol=lf
+nvidia/runtime.txt text eol=lf
