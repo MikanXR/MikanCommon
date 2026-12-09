@@ -78,8 +78,63 @@ std::filesystem::path getModulePath()
 	return moduleFilePath.parent_path();
 }
 
+#if defined(__APPLE__)
+// The Contents folder of the application bundle the executable is in, or an empty path for
+// an executable outside a bundle
+static std::filesystem::path getBundleContentsDirectory()
+{
+	// <name>.app/Contents/MacOS/<executable>
+	const std::filesystem::path programsDir= getModulePath();
+	const std::filesystem::path contentsDir= programsDir.parent_path();
+	if (programsDir.filename() != "MacOS" || contentsDir.filename() != "Contents"
+		|| contentsDir.parent_path().extension() != ".app")
+	{
+		return std::filesystem::path();
+	}
+
+	return contentsDir;
+}
+#endif
+
+std::filesystem::path getLibraryDirectory()
+{
+#if defined(__APPLE__)
+	const std::filesystem::path contentsDir= getBundleContentsDirectory();
+	if (!contentsDir.empty())
+	{
+		// An installed bundle holds its libraries. A bundle in a build tree holds none, and
+		// its libraries are in the folder the bundle itself is in.
+		const std::filesystem::path frameworksDir= contentsDir / "Frameworks";
+		std::error_code errorCode;
+		for (std::filesystem::directory_iterator it(frameworksDir, errorCode);
+			 !errorCode && it != std::filesystem::directory_iterator(); it.increment(errorCode))
+		{
+			if (it->path().extension() == ".dylib")
+				return frameworksDir;
+		}
+
+		return contentsDir.parent_path().parent_path();
+	}
+#endif
+
+	return getModulePath();
+}
+
 std::filesystem::path getResourceDirectory()
 {
+#if defined(__APPLE__)
+	// An installed bundle carries its resources, and is started from any working directory.
+	// A bundle in a build tree carries none, and reads the checkout it is started from.
+	const std::filesystem::path contentsDir= getBundleContentsDirectory();
+	if (!contentsDir.empty())
+	{
+		const std::filesystem::path bundledDir= contentsDir / "Resources" / "resources";
+		std::error_code errorCode;
+		if (std::filesystem::is_directory(bundledDir, errorCode))
+			return bundledDir;
+	}
+#endif
+
 	std::filesystem::path resourceDir= std::filesystem::current_path();
 	resourceDir/= std::string("resources");
 

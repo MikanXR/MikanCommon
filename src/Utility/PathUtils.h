@@ -15,7 +15,13 @@ MIKAN_UTILITY_FUNC(void) addDllSearchDirectory(const std::filesystem::path& dllP
 /// Get the location of the owning module path
 MIKAN_UTILITY_FUNC(std::filesystem::path) getModulePath();
 
-/// Get the location of resource files
+/// Get the folder the application's own libraries and plugin modules are loaded from: the
+/// executable's folder. For an executable in a macOS application bundle it is the bundle's
+/// Frameworks folder when that holds libraries, and the folder the bundle is in when not.
+MIKAN_UTILITY_FUNC(std::filesystem::path) getLibraryDirectory();
+
+/// Get the location of resource files: the resources folder under the working directory, or
+/// the one inside the macOS application bundle the executable is in when that bundle has one
 MIKAN_UTILITY_FUNC(std::filesystem::path) getResourceDirectory();
 
 MIKAN_UTILITY_FUNC(std::filesystem::path) getFontPath(const std::string& fontName);
