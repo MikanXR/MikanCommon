@@ -50,7 +50,7 @@ The pin is a full commit SHA, never a branch, so a build is reproducible and an 
 
 - `MikanUtilityExport.h`, defining `MIKAN_UTILITY_FUNC(rval)` and `MIKAN_UTILITY_CLASS`, for the `UTILITY` set.
 
-- For the `UTILITY` set, `MIKAN_COMMON_UTILITY_LIBS` linked. `HashUtils` hashes through the platform's own SHA256: `bcrypt` on Windows, and OpenSSL's libcrypto on Linux, where the consuming project calls `find_package(OpenSSL REQUIRED)` first. On Linux the variable also names the dynamic loader, which `CudaDriverUtils` opens the NVIDIA driver library through.
+- For the `UTILITY` set, `MIKAN_COMMON_UTILITY_LIBS` linked. `HashUtils` hashes through the platform's own SHA256: `bcrypt` on Windows, CommonCrypto on macOS, which is part of the system library and leaves the variable empty, and OpenSSL's libcrypto on Linux, where the consuming project calls `find_package(OpenSSL REQUIRED)` first. On Linux the variable also names the dynamic loader, which `CudaDriverUtils` opens the NVIDIA driver library through.
 
 - `MikanCoreAppExport.h`, defining `MIKAN_COREAPP_FUNC(rval)` and `MIKAN_COREAPP_CLASS`, for the `COREAPP` set.
 

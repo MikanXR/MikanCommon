@@ -10,6 +10,8 @@
 #include <windows.h>
 // bcrypt.h has to follow windows.h
 #include <bcrypt.h>
+#elif defined(__APPLE__)
+#include <CommonCrypto/CommonDigest.h>
 #else
 #include <openssl/evp.h>
 #endif
@@ -61,6 +63,8 @@ private:
 #if defined WIN32 || defined _WIN32 || defined WINCE
 	BCRYPT_ALG_HANDLE m_algorithm= nullptr;
 	BCRYPT_HASH_HANDLE m_hash= nullptr;
+#elif defined(__APPLE__)
+	CC_SHA256_CTX m_context= {};
 #else
 	EVP_MD_CTX* m_context= nullptr;
 #endif
@@ -104,6 +108,38 @@ std::string Sha256Hasher::finish()
 	unsigned char digest[k_sha256DigestBytes]= {};
 	m_bValid= false;
 	if (!BCRYPT_SUCCESS(BCryptFinishHash(m_hash, digest, (ULONG)sizeof(digest), 0)))
+		return std::string();
+
+	return toLowerHex(digest, sizeof(digest));
+}
+#elif defined(__APPLE__)
+// CC_SHA256_Update takes a 32-bit length
+constexpr size_t k_maxUpdateBytes= 0x40000000;
+
+Sha256Hasher::Sha256Hasher() { m_bValid= CC_SHA256_Init(&m_context) == 1; }
+
+Sha256Hasher::~Sha256Hasher() {}
+
+bool Sha256Hasher::update(const unsigned char* bytes, size_t byteCount)
+{
+	for (size_t offset= 0; m_bValid && offset < byteCount;)
+	{
+		const size_t chunkBytes= (std::min)(byteCount - offset, k_maxUpdateBytes);
+		m_bValid= CC_SHA256_Update(&m_context, bytes + offset, (CC_LONG)chunkBytes) == 1;
+		offset+= chunkBytes;
+	}
+
+	return m_bValid;
+}
+
+std::string Sha256Hasher::finish()
+{
+	if (!m_bValid)
+		return std::string();
+
+	unsigned char digest[k_sha256DigestBytes]= {};
+	m_bValid= false;
+	if (CC_SHA256_Final(digest, &m_context) != 1)
 		return std::string();
 
 	return toLowerHex(digest, sizeof(digest));

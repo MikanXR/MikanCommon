@@ -6,7 +6,7 @@
 
 #if defined WIN32 || defined _WIN32 || defined WINCE
 #include <windows.h>
-#elif defined(__linux__)
+#elif defined(__linux__) || defined(__APPLE__)
 #include <cstdio>
 
 #include <pthread.h>
@@ -61,6 +61,17 @@ void setCurrentThreadName(const char* threadName)
 	char kernelName[16];
 	snprintf(kernelName, sizeof(kernelName), "%s", threadName);
 	pthread_setname_np(pthread_self(), kernelName);
+}
+#elif defined(__APPLE__)
+void setCurrentThreadName(const char* threadName)
+{
+	if (threadName == nullptr)
+		return;
+
+	// macOS names only the calling thread, and holds 63 characters
+	char kernelName[64];
+	snprintf(kernelName, sizeof(kernelName), "%s", threadName);
+	pthread_setname_np(kernelName);
 }
 #else
 void setCurrentThreadName(const char* threadName) {}
