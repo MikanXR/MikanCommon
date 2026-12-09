@@ -86,11 +86,13 @@ set(MIKAN_COMMON_UTILITY_SOURCES
 	"${MIKAN_COMMON_UTILITY_INCLUDE_DIR}/PathUtils.cpp"
 	"${MIKAN_COMMON_UTILITY_INCLUDE_DIR}/StringUtils.cpp"
 	"${MIKAN_COMMON_UTILITY_INCLUDE_DIR}/UsbDeviceIds.cpp")
-# HashUtils hashes through the platform's own SHA256: CNG on Windows, and
-# OpenSSL's libcrypto elsewhere, where CudaDriverUtils also opens the NVIDIA
-# driver library through the dynamic loader
+# HashUtils hashes through the platform's own SHA256: CNG on Windows, CommonCrypto
+# on macOS, which is part of the system library, and OpenSSL's libcrypto elsewhere,
+# where CudaDriverUtils also opens the NVIDIA driver library through the dynamic loader
 if(WIN32)
 	set(MIKAN_COMMON_UTILITY_LIBS bcrypt)
+elseif(APPLE)
+	set(MIKAN_COMMON_UTILITY_LIBS "")
 else()
 	set(MIKAN_COMMON_UTILITY_LIBS OpenSSL::Crypto ${CMAKE_DL_LIBS})
 endif()

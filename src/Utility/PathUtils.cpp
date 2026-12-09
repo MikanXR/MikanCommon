@@ -19,6 +19,12 @@
 #include <unistd.h>
 #endif
 
+#if defined(__APPLE__)
+#include <mach-o/dyld.h>
+
+#include <vector>
+#endif
+
 // The two folder names that differ per application, set by the target that compiles this file
 #if !defined(MIKAN_PROJECTS_FOLDER_NAME) || !defined(MIKAN_FONT_FOLDER_NAME)
 #error "Define MIKAN_PROJECTS_FOLDER_NAME and MIKAN_FONT_FOLDER_NAME for the target compiling PathUtils.cpp"
@@ -56,6 +62,15 @@ std::filesystem::path getModulePath()
 
 	GetModuleFileName(NULL, result, MAX_PATH);
 	moduleFilePath= std::filesystem::path(result);
+#elif defined(__APPLE__)
+	// The first call reports the size the path needs
+	uint32_t pathSize= 0;
+	_NSGetExecutablePath(nullptr, &pathSize);
+	std::vector<char> pathBuffer(pathSize);
+	if (_NSGetExecutablePath(pathBuffer.data(), &pathSize) == 0)
+	{
+		moduleFilePath= std::filesystem::canonical(pathBuffer.data());
+	}
 #else
 	moduleFilePath= std::filesystem::canonical("/proc/self/exe");
 #endif
@@ -108,6 +123,11 @@ std::filesystem::path getHomeDirectory()
 	else
 	{
 		home_dir= getenv("HOME");
+#if defined(__APPLE__)
+		// Where macOS keeps what an application writes for itself
+		home_dir/= "Library";
+		home_dir/= "Application Support";
+#endif
 	}
 #endif
 	return home_dir;
@@ -137,7 +157,14 @@ std::filesystem::path getLocalDataDirectory()
 	}
 	else
 	{
+#if defined(__APPLE__)
+		const char* homedir= getenv("HOME");
+		local_dir= homedir != nullptr ? homedir : "/";
+		local_dir/= "Library";
+		local_dir/= "Caches";
+#else
 		local_dir= getHomeDirectory() / ".cache";
+#endif
 	}
 #endif
 	return local_dir;
@@ -171,6 +198,10 @@ std::filesystem::path getProjectsRootDirectory()
 	{
 		projectsRoot= "/";
 	}
+#if defined(__APPLE__)
+	// The user's documents, as on Windows
+	projectsRoot/= "Documents";
+#endif
 #endif
 	projectsRoot/= MIKAN_PROJECTS_FOLDER_NAME;
 
