@@ -17,6 +17,7 @@ MikanCommon builds no library. MikanXR compiles these files into `MikanUtility.d
 | `VIDEO` | `src/Video` | The video device interfaces: `IVideoDevice.h`, `IUsbVideoDevice.h`, `IUsbVideoDeviceManager.h` |
 | `WMFVIDEO` | `src/WMFVideo` | The Windows Media Foundation capture backend: device enumeration, hotplug, the source reader callback, the vendor decoder workarounds |
 | `V4L2VIDEO` | `src/V4L2Video` | The Linux V4L2 capture backend: device enumeration, hotplug, the capture stream, the Motion-JPEG decoder |
+| `AVFVIDEO` | `src/AVFVideo` | The macOS AVFoundation capture backend: device enumeration, hotplug, the capture session, camera access, and a USB camera's settings through UVC requests over IOKit |
 | `ONNX` | `src/Onnx` | `OnnxProviders`, the GPU execution provider an application's ONNX Runtime sessions try first: DirectML on the high-performance adapter on Windows, CUDA on Linux. It names the provider, attaches it to a session's options with the options it requires, and asks whether it attaches on this machine |
 
 `cmake/MikanCommonSources.cmake` sets three variables per set: `MIKAN_COMMON_<SET>_INCLUDE_DIR`, `MIKAN_COMMON_<SET>_HEADERS` and `MIKAN_COMMON_<SET>_SOURCES`. It also sets the libraries some sets link:
@@ -24,9 +25,10 @@ MikanCommon builds no library. MikanXR compiles these files into `MikanUtility.d
 - `MIKAN_COMMON_UTILITY_LIBS`, what the `UTILITY` set links
 - `MIKAN_COMMON_WMFVIDEO_LIBS`, the system libraries the WMF backend links
 - `MIKAN_COMMON_V4L2VIDEO_LIBS`, the imported target the V4L2 backend links
+- `MIKAN_COMMON_AVFVIDEO_LIBS`, the system frameworks the AVFoundation backend links
 - `MIKAN_COMMON_ONNX_LIBS`, the system library the `ONNX` set links
 
-Every set is defined on every platform. A consumer compiles `WMFVIDEO` on Windows and `V4L2VIDEO` on Linux. Both implement the interfaces in `VIDEO`, and the other sets compile on both platforms. `MIKAN_COMMON_UTILITY_LIBS` and `MIKAN_COMMON_ONNX_LIBS` are the variables whose values differ by platform.
+Every set is defined on every platform. A consumer compiles `WMFVIDEO` on Windows, `V4L2VIDEO` on Linux, and `AVFVIDEO` on macOS. Each implements the interfaces in `VIDEO`, and the other sets compile on every platform. `MIKAN_COMMON_UTILITY_LIBS` and `MIKAN_COMMON_ONNX_LIBS` are the variables whose values differ by platform.
 
 ## Consuming it
 
@@ -79,6 +81,8 @@ A target that builds a DLL makes the export macros `__declspec(dllexport)`. A ta
 The `WMFVIDEO` set expects `MFStartup` to have been called by the application before the device manager starts.
 
 The `V4L2VIDEO` set links libjpeg. The consuming project calls `find_package(JPEG REQUIRED)` before it links `MIKAN_COMMON_V4L2VIDEO_LIBS`.
+
+The `AVFVIDEO` set has two Objective-C++ files, listed apart in `MIKAN_COMMON_AVFVIDEO_OBJCXX_SOURCES`. The consuming project enables the `OBJCXX` language, compiles those two with `-fobjc-arc`, and keeps them out of a unity build. The application's `Info.plist` needs `NSCameraUsageDescription`, without which macOS ends the process at the first camera request. The standalone build here does not compile the set.
 
 ### Working on MikanCommon and an application together
 

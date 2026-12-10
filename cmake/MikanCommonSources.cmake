@@ -5,7 +5,7 @@
 # own targets, with its own export headers and definitions.
 #
 # Per set <SET> in UTILITY, COREAPP, MATH, APP, OPENCV, CALIBRATION, VIDEO, WMFVIDEO,
-# V4L2VIDEO, ONNX:
+# V4L2VIDEO, AVFVIDEO, ONNX:
 #   MIKAN_COMMON_<SET>_INCLUDE_DIR   the folder its headers are included from
 #   MIKAN_COMMON_<SET>_HEADERS       its headers
 #   MIKAN_COMMON_<SET>_SOURCES       its headers and sources, for add_library/add_executable
@@ -16,12 +16,15 @@
 # on Windows, and an imported target and the dynamic loader elsewhere.
 # MIKAN_COMMON_WMFVIDEO_LIBS names the system libraries the WMF backend links.
 # MIKAN_COMMON_V4L2VIDEO_LIBS names the imported target the V4L2 backend links.
+# MIKAN_COMMON_AVFVIDEO_LIBS names the system frameworks the AVFoundation backend links.
+# MIKAN_COMMON_AVFVIDEO_OBJCXX_SOURCES names its Objective-C++ sources.
 # MIKAN_COMMON_ONNX_LIBS names the system library the ONNX set links: dxgi on
 # Windows and the dynamic loader elsewhere.
 #
 # Every set is defined on every platform. A consumer compiles WMFVIDEO on
-# Windows and V4L2VIDEO on Linux, and the other sets on both. MIKAN_COMMON_UTILITY_LIBS
-# and MIKAN_COMMON_ONNX_LIBS are the variables whose values differ by platform.
+# Windows, V4L2VIDEO on Linux and AVFVIDEO on macOS, and the other sets on all
+# three. MIKAN_COMMON_UTILITY_LIBS and MIKAN_COMMON_ONNX_LIBS are the variables
+# whose values differ by platform.
 #
 # What the consuming target supplies:
 #   UTILITY    MikanUtilityExport.h on the include path, and the definitions
@@ -56,6 +59,11 @@
 #   WMFVIDEO   the UTILITY, COREAPP and VIDEO include folders
 #   V4L2VIDEO  find_package(JPEG REQUIRED) before it links MIKAN_COMMON_V4L2VIDEO_LIBS,
 #              plus the COREAPP and VIDEO include folders
+#   AVFVIDEO   the COREAPP and VIDEO include folders, the OBJCXX language enabled,
+#              and on MIKAN_COMMON_AVFVIDEO_OBJCXX_SOURCES the compile option
+#              -fobjc-arc and, in a unity build, SKIP_UNITY_BUILD_INCLUSION.
+#              It links MIKAN_COMMON_AVFVIDEO_LIBS. An application that opens a
+#              camera carries NSCameraUsageDescription in its Info.plist.
 #   ONNX       the COREAPP and UTILITY include folders, the headers of ONNX Runtime
 #              1.20 on the include path with its library linked, and
 #              MIKAN_COMMON_ONNX_LIBS linked. On Windows the runtime is the DirectML
@@ -214,6 +222,35 @@ set(MIKAN_COMMON_V4L2VIDEO_SOURCES
 	"${MIKAN_COMMON_V4L2VIDEO_INCLUDE_DIR}/V4L2JpegDecoder.cpp"
 	"${MIKAN_COMMON_V4L2VIDEO_INCLUDE_DIR}/V4L2VideoFrameStream.cpp")
 set(MIKAN_COMMON_V4L2VIDEO_LIBS JPEG::JPEG)
+
+# -- AVFVideo (macOS AVFoundation capture backend) ----------------------------
+set(MIKAN_COMMON_AVFVIDEO_INCLUDE_DIR "${MIKAN_COMMON_ROOT_DIR}/src/AVFVideo")
+set(MIKAN_COMMON_AVFVIDEO_HEADERS
+	"${MIKAN_COMMON_AVFVIDEO_INCLUDE_DIR}/AVFDeviceInfo.h"
+	"${MIKAN_COMMON_AVFVIDEO_INCLUDE_DIR}/AVFDeviceList.h"
+	"${MIKAN_COMMON_AVFVIDEO_INCLUDE_DIR}/AVFVideoFrameStream.h"
+	"${MIKAN_COMMON_AVFVIDEO_INCLUDE_DIR}/MikanAVFVideoDevice.h"
+	"${MIKAN_COMMON_AVFVIDEO_INCLUDE_DIR}/MikanAVFVideoDeviceManager.h"
+	"${MIKAN_COMMON_AVFVIDEO_INCLUDE_DIR}/UvcCameraControl.h")
+# The Objective-C++ sources, which a unity build compiles on their own and
+# which need automatic reference counting
+set(MIKAN_COMMON_AVFVIDEO_OBJCXX_SOURCES
+	"${MIKAN_COMMON_AVFVIDEO_INCLUDE_DIR}/AVFDeviceList.mm"
+	"${MIKAN_COMMON_AVFVIDEO_INCLUDE_DIR}/AVFVideoFrameStream.mm")
+set(MIKAN_COMMON_AVFVIDEO_SOURCES
+	${MIKAN_COMMON_AVFVIDEO_HEADERS}
+	${MIKAN_COMMON_AVFVIDEO_OBJCXX_SOURCES}
+	"${MIKAN_COMMON_AVFVIDEO_INCLUDE_DIR}/AVFDeviceInfo.cpp"
+	"${MIKAN_COMMON_AVFVIDEO_INCLUDE_DIR}/MikanAVFVideoDevice.cpp"
+	"${MIKAN_COMMON_AVFVIDEO_INCLUDE_DIR}/MikanAVFVideoDeviceManager.cpp"
+	"${MIKAN_COMMON_AVFVIDEO_INCLUDE_DIR}/UvcCameraControl.cpp")
+set(MIKAN_COMMON_AVFVIDEO_LIBS
+	"-framework AVFoundation"
+	"-framework CoreMedia"
+	"-framework CoreVideo"
+	"-framework IOKit"
+	"-framework CoreFoundation"
+	"-framework Foundation")
 
 # -- Onnx (the platform's GPU execution provider for ONNX Runtime) ------------
 set(MIKAN_COMMON_ONNX_INCLUDE_DIR "${MIKAN_COMMON_ROOT_DIR}/src/Onnx")
