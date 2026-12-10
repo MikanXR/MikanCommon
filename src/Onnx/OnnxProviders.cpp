@@ -15,6 +15,8 @@
 #include "CudaDriverUtils.h"
 
 #include <dlfcn.h>
+#elif defined(__APPLE__)
+#include <unordered_map>
 #endif
 
 namespace
@@ -54,7 +56,7 @@ std::string describeHighPerformanceAdapter()
 
 // Adds the DirectML provider on the highest-performance GPU. The device-index form of
 // this call takes adapter 0, which on a hybrid-GPU laptop is the integrated GPU.
-void appendPlatformGpuProvider(Ort::SessionOptions& sessionOptions)
+void appendPlatformGpuProvider(Ort::SessionOptions& sessionOptions, const OnnxProviders::GpuProviderConfig&)
 {
 	// DirectML requires memory pattern optimization off and sequential execution
 	sessionOptions.DisableMemPattern();
@@ -157,7 +159,7 @@ void preloadCudaLibraries()
 				   });
 }
 
-void appendPlatformGpuProvider(Ort::SessionOptions& sessionOptions)
+void appendPlatformGpuProvider(Ort::SessionOptions& sessionOptions, const OnnxProviders::GpuProviderConfig&)
 {
 	// Asked first, since the provider library crashes as it loads on a machine that has
 	// the NVIDIA libraries and no NVIDIA driver under them
@@ -179,10 +181,37 @@ void appendPlatformGpuProvider(Ort::SessionOptions& sessionOptions)
 	Ort::GetApi().ReleaseCUDAProviderOptions(cudaOptions);
 	Ort::ThrowOnError(status);
 }
+#elif defined(__APPLE__)
+const char* k_gpuProviderName= "CoreML";
+
+void appendPlatformGpuProvider(Ort::SessionOptions& sessionOptions, const OnnxProviders::GpuProviderConfig& config)
+{
+	// CoreML takes a graph whole only when every shape in it is known as the session is built
+	for (const std::pair<std::string, int64_t>& fixedDimension : config.fixedDimensions)
+	{
+		Ort::ThrowOnError(Ort::GetApi().AddFreeDimensionOverrideByName(sessionOptions, fixedDimension.first.c_str(),
+																	   fixedDimension.second));
+	}
+
+	std::unordered_map<std::string, std::string> providerOptions= {
+		{"ModelFormat", "MLProgram"},
+		{"MLComputeUnits", "ALL"},
+	};
+	if (!config.compiledModelCacheDirectory.empty())
+	{
+		// A folder that cannot be made leaves the graph compiled for every session
+		std::error_code errorCode;
+		std::filesystem::create_directories(config.compiledModelCacheDirectory, errorCode);
+		if (!errorCode)
+			providerOptions["ModelCacheDirectory"]= config.compiledModelCacheDirectory;
+	}
+
+	sessionOptions.AppendExecutionProvider("CoreML", providerOptions);
+}
 #else
 const char* k_gpuProviderName= "none";
 
-void appendPlatformGpuProvider(Ort::SessionOptions&)
+void appendPlatformGpuProvider(Ort::SessionOptions&, const OnnxProviders::GpuProviderConfig&)
 {
 	throw std::runtime_error("no GPU execution provider is supported on this platform");
 }
@@ -193,7 +222,10 @@ namespace OnnxProviders
 {
 const char* getGpuProviderName() { return k_gpuProviderName; }
 
-void appendGpuProvider(Ort::SessionOptions& sessionOptions) { appendPlatformGpuProvider(sessionOptions); }
+void appendGpuProvider(Ort::SessionOptions& sessionOptions, const GpuProviderConfig& config)
+{
+	appendPlatformGpuProvider(sessionOptions, config);
+}
 
 bool isGpuProviderAvailable()
 {
